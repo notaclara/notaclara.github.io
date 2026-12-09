@@ -739,3 +739,10 @@ body:has(main.con-pie):not(:has(.nav-abajo)) .cinta-sim { bottom: calc(84px + en
 .uso-barra i { display: block; height: 100%; border-radius: 999px; background: #16a34a; }
 .uso-barra i.medio { background: #ca8a04; }
 .uso-barra i.alto { background: #c2410c; }
+
+/* ---------- Ojito para ver la contraseña ---------- */
+.con-ojo { position: relative; display: block; }
+.con-ojo input { width: 100%; padding-right: 52px; }
+.ojo { position: absolute; top: 0; right: 0; width: 48px; height: 100%; display: grid; place-items: center; border: 0; background: none; color: #475569; cursor: pointer; border-radius: 12px; }
+.ojo:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.ojo[aria-pressed="true"] .ojo-raya { display: none; }

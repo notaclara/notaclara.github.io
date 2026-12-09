@@ -96,8 +96,11 @@
       item('asistencia', 'Asistencia', I.cal) + item('avisos', 'Avisos', I.bell) + '</nav>';
   }
   function vacio(titulo, texto) { return '<div class="vacio"><h2>' + titulo + '</h2><p>' + texto + '</p></div>'; }
+  const OJO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="ojo-raya" d="M4 4l16 16"/></svg>';
   function campo(name, label, type, attrs, value) {
-    return '<label class="campo"><span>' + label + '</span><input name="' + name + '" type="' + type + '" ' + (attrs || '') + ' value="' + esc(value || '') + '" required></label>';
+    const inp = '<input name="' + name + '" type="' + type + '" ' + (attrs || '') + ' value="' + esc(value || '') + '" required>';
+    // Las contraseñas llevan un ojito para verlas mientras se escriben
+    return '<label class="campo"><span>' + label + '</span>' + (type === 'password' ? '<span class="con-ojo">' + inp + '<button type="button" class="ojo" data-action="ojo" aria-pressed="false" aria-label="Mostrar contraseña">' + OJO + '</button></span>' : inp) + '</label>';
   }
   function notaTag(n) {
     return !n || (n.valor === null && !n.np) ? '<span class="nota nota-vacia">Sin nota</span>'
@@ -186,7 +189,7 @@
   /* ---------- Administrador (quien vende NotaClara) ---------- */
   function vAdminEntrada() {
     return '<div class="portada"><img src="icon.svg" alt="" width="72" height="72"><strong>NotaClara</strong><span>Administración</span></div><main class="entrada">' +
-      '<form data-form="admin-entrar" novalidate>' + campo('email', 'Correo', 'email', 'autocapitalize="none" autocomplete="email"') + campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
+      '<form data-form="admin-entrar" novalidate>' + campo('email', 'Usuario', 'text', 'autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"') + campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Entrar</button></form>' +
       '<a class="btn btn-link" href="#/">Volver</a></main>';
   }
@@ -855,6 +858,7 @@
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
+    'ojo'(b) { const i = b.parentNode.querySelector('input'); const ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña'); i.focus(); },
     'salir-barra'() { if (salirSeguro('¿Cerrar sesión?')) { S.salir(); ir('/'); } },
     'demo-admin'() { S.entrarAdmin('admin@notaclara.pe', 'admin123'); ir('/admin'); },
     'tema'(b) { localStorage.setItem('notaclara.tema', b.dataset.v); document.documentElement.dataset.tema = b.dataset.v; render(); },

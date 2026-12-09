@@ -426,7 +426,7 @@
     // Las cuentas de profesor solo las crea el administrador
     entrarAdmin(email, clave) {
       const a = db.admins.find(x => x.email === email.trim().toLowerCase() && x.clave === clave);
-      if (!a) return entrarAdminNube(email.trim().toLowerCase(), clave);
+      if (!a) { email = email.trim().toLowerCase(); return entrarAdminNube(email.indexOf('@') < 0 ? email + '@notaclara.app' : email, clave); }
       db.sesion = { rol: 'admin', id: a.id }; guardar(); return { ok: true };
     },
     profesores() { return db.profesores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); },
