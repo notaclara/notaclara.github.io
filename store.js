@@ -263,12 +263,12 @@
     const ses = db.sesion, uid = ses.id, marca = cambios;
     const t = await N.ficha(ses.nube.rt);
     const p = await N.leer(t, 'profesores/' + uid);
-    if (!p || p.activo === false) { S.salir(); if (S.alCambiar) S.alCambiar(); return; }
+    if (!p || p.activo === false || vencido(p)) { S.salir(); if (S.alCambiar) S.alCambiar(); return; }
     const r = await Promise.all([N.buscar(t, 'salones', 'profesorId', uid), N.buscar(t, 'familias', 'profesorId', uid)]);
     if (marca !== cambios || db.sesion !== ses) return; // se editó algo mientras bajaba: manda lo local
     const foto = () => JSON.stringify([db.profesores, db.salones, db.alumnos, db.actividades, db.notas, db.asistencia, db.avisos, db.escala]);
     const antes = foto(); const n = vacio(); n.sesion = ses;
-    n.profesores = [{ id: uid, nombre: p.nombre, email: p.email, activo: true }];
+    n.profesores = [{ id: uid, nombre: p.nombre, email: p.email, activo: true, vence: p.vence || 0 }];
     try { const x = JSON.parse(p.json || '{}'); if (x.escala) n.escala = x.escala; if (x.uso) n.uso = x.uso; } catch (e) { /* ficha sin datos todavía */ }
     r[0].forEach(d => {
       let j; try { j = JSON.parse(d.json); } catch (e) { return; }
@@ -291,7 +291,8 @@
       const p = await N.leer(r.t, 'profesores/' + r.uid);
       if (!p) return { error: 'Esa cuenta no es de profesor. Si es papá o mamá, entre por «Soy papá o mamá».' };
       if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con NotaClara.' };
-      db = vacio(); db.profesores = [{ id: r.uid, nombre: p.nombre, email: p.email, activo: true }];
+      if (vencido(p)) return { error: MSJ_VENCIDO(p) };
+      db = vacio(); db.profesores = [{ id: r.uid, nombre: p.nombre, email: p.email, activo: true, vence: p.vence || 0 }];
       db.sesion = { rol: 'profesor', id: r.uid, nube: { rt: r.rt } }; enviado = {};
       await bajar(); guardarLocal(); return { ok: true };
     } catch (e) {
@@ -327,7 +328,7 @@
       if (!db.sesion.hijos.includes(d.alumnoId)) db.sesion.hijos.push(d.alumnoId);
       db.sesion.nube[d.alumnoId] = { uid: r.uid, rt: r.rt }; db.fam[d.alumnoId] = m;
       armarFamilia(); guardarLocal(); return { ok: true, id: d.alumnoId };
-    } catch (e) { return { error: N.mensaje(e, 'Usuario o contraseña incorrectos. Revise el mensaje que le envió el profesor.') }; }
+    } catch (e) { return { error: e && e.estado === 403 ? 'Este acceso no está activo por ahora. Consulte con el profesor de su hijo.' : N.mensaje(e, 'Usuario o contraseña incorrectos. Revise el mensaje que le envió el profesor.') }; }
   }
   async function refrescarFamilia() {
     const ses = db.sesion; let cambio = false;
@@ -335,7 +336,7 @@
       const c = ses.nube[id]; if (!c) continue;
       let d;
       try { d = await N.leer(await N.ficha(c.rt), 'familias/' + c.uid); }
-      catch (e) { if (e.estado !== 400) return; d = null; } // 400: la contraseña cambió y este acceso ya no vale
+      catch (e) { if (e.estado !== 400 && e.estado !== 403) return; d = null; } // 400: la contraseña cambió y este acceso ya no vale
       if (db.sesion !== ses) return;
       if (!d) { delete db.fam[id]; delete ses.nube[id]; ses.hijos = ses.hijos.filter(x => x !== id); cambio = true; }
       else if (JSON.stringify(db.fam[id]) !== d.json) { db.fam[id] = JSON.parse(d.json); cambio = true; }
@@ -348,7 +349,7 @@
   async function cargarProfesores() {
     const ses = db.sesion; const l = await N.listar(await N.ficha(ses.nube.rt), 'profesores');
     if (db.sesion !== ses) return;
-    db.profesores = l.map(d => { let j = {}; try { j = JSON.parse(d.json || '{}'); } catch (e) { /* sin datos */ } return { id: d._id, nombre: d.nombre, email: d.email, clave: d.clave || '', activo: d.activo !== false, cuenta: { salones: j.salones || 0, alumnos: j.alumnos || 0 }, uso: j.uso || null }; });
+    db.profesores = l.map(d => { let j = {}; try { j = JSON.parse(d.json || '{}'); } catch (e) { /* sin datos */ } return { id: d._id, nombre: d.nombre, email: d.email, clave: d.clave || '', activo: d.activo !== false, vence: d.vence || 0, cuenta: { salones: j.salones || 0, alumnos: j.alumnos || 0 }, uso: j.uso || null }; });
     guardarLocal();
   }
   async function entrarAdminNube(email, clave) {
@@ -362,6 +363,10 @@
       return { error: e && e.estado === 403 ? 'Esa cuenta no es de administrador.' : N.mensaje(e) };
     }
   }
+  const vencido = (p) => !!(p && p.vence && p.vence <= Date.now());
+  const diaCorto = (ms) => { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
+  const sumarMeses = (desde, meses) => { const d = new Date(desde); d.setMonth(d.getMonth() + meses); d.setHours(23, 59, 59, 0); return d.getTime(); };
+  const MSJ_VENCIDO = (p) => 'Su acceso a NotaClara venció el ' + diaCorto(p.vence) + '. Comuníquese con NotaClara para renovarlo.';
   const claveLarga = () => crearClave() + crearClave().slice(0, 2);
   const fichaSesion = () => N.ficha(db.sesion.nube.rt);
   const intento = async (f) => { try { return (await f()) || { ok: true }; } catch (e) { return { error: N.mensaje(e, 'La contraseña actual no es correcta.') }; } };
@@ -430,13 +435,14 @@
       db.sesion = { rol: 'admin', id: a.id }; guardar(); return { ok: true };
     },
     profesores() { return db.profesores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); },
-    crearProfesor(nombre, email, claveDada) {
+    crearProfesor(nombre, email, claveDada, meses) {
       email = email.trim().toLowerCase(); if (email.indexOf('@') < 0) email += DOMP;
       if (db.profesores.some(p => p.email === email)) return { error: 'Ya existe una cuenta con ese correo.' };
       if (adminNube()) return intento(async () => {
         const clave = claveDada || claveLarga(); const t = await fichaSesion(); const r = await N.crear(email, clave);
-        await N.escribir(t, 'profesores/' + r.uid, { nombre: nombre.trim(), email, activo: true, clave, json: '{}' });
-        db.profesores.push({ id: r.uid, nombre: nombre.trim(), email, clave, activo: true, cuenta: { salones: 0, alumnos: 0 } }); guardarLocal();
+        const vence = meses ? sumarMeses(Date.now(), meses) : 0;
+        await N.escribir(t, 'profesores/' + r.uid, { nombre: nombre.trim(), email, activo: true, clave, vence, json: '{}' });
+        db.profesores.push({ id: r.uid, nombre: nombre.trim(), email, clave, activo: true, vence, cuenta: { salones: 0, alumnos: 0 } }); guardarLocal();
         return { ok: true, id: r.uid };
       });
       const p = { id: uid(), nombre: nombre.trim(), email, clave: crearClave() + crearClave().slice(0, 2), activo: true };
@@ -460,6 +466,12 @@
     activarProfesor(id, si) {
       if (adminNube()) return intento(async () => { await N.escribir(await fichaSesion(), 'profesores/' + id, { activo: si }); S.profesor(id).activo = si; guardarLocal(); });
       S.profesor(id).activo = si; guardar();
+    },
+    vencido,
+    // meses > 0: suma desde hoy o desde su vencimiento (lo que sea más tarde); 0: sin límite; -1: termina ahora
+    renovarProfesor(id, meses) {
+      const p = S.profesor(id); const vence = meses === 0 ? 0 : meses < 0 ? Date.now() - 1000 : sumarMeses(Math.max(Date.now(), p.vence || 0), meses);
+      return intento(async () => { await N.escribir(await fichaSesion(), 'profesores/' + id, { vence }); p.vence = vence; guardarLocal(); });
     },
     datosProfesor(id) { const c = (S.profesor(id) || {}).cuenta; if (c) return c; const ss = db.salones.filter(x => x.profesorId === id); return { salones: ss.length, alumnos: db.alumnos.filter(a => ss.some(x => x.id === a.salonId)).length }; },
     cambiarClave(actual, nueva) {

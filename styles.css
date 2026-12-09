@@ -746,3 +746,10 @@ body:has(main.con-pie):not(:has(.nav-abajo)) .cinta-sim { bottom: calc(84px + en
 .ojo { position: absolute; top: 0; right: 0; width: 48px; height: 100%; display: grid; place-items: center; border: 0; background: none; color: #475569; cursor: pointer; border-radius: 12px; }
 .ojo:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .ojo[aria-pressed="true"] .ojo-raya { display: none; }
+
+/* ---------- Tiempo de acceso ---------- */
+.acceso-hasta { margin: 0 0 12px; font-weight: 600; }
+.acceso-hasta.vencido { color: #b91c1c; }
+.renovar { flex-wrap: wrap; }
+.aviso-vence { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; background: #ffedd5; color: #7c2d12; font-weight: 600; }
+.campo select { min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #fff; font: inherit; color: inherit; }

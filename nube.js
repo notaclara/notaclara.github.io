@@ -21,7 +21,7 @@
 
   const enc = (o) => {
     const f = {};
-    Object.keys(o).forEach(k => { const v = o[k]; f[k] = typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { doubleValue: v } : { stringValue: String(v) }; });
+    Object.keys(o).forEach(k => { const v = o[k]; f[k] = typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: String(v) }; });
     return { fields: f };
   };
   const dec = (d) => {

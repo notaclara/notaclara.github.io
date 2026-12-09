@@ -34,6 +34,7 @@
   const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
 
   const svg = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+  const RA = '/gestion-73951'; // la entrada del administrador no se llama "admin" para que no se adivine
   const I = {
     back: svg('<path d="M15 5l-7 7 7 7"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
@@ -198,10 +199,16 @@
     return barra('Profesores', null, '<button class="icon-btn" data-action="salir" aria-label="Cerrar sesión">' + I.out + '</button>') + '<main>' +
       '<p class="ayuda">Aquí usted crea las cuentas de los profesores. Nadie más puede crear una.</p>' +
       (ps.length ? '<ul class="lista">' + ps.map((p, i) => { const d = S.datosProfesor(p.id);
-        return '<li><a class="fila" href="#/admin/prof/' + p.id + '">' + avatar(p.nombre.replace(/^Prof\.?\s*/i, ''), i) + '<span class="fila-txt"><strong>' + esc(p.nombre) + '</strong><small>' + esc(S.usuarioDe(p)) + '</small><small>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</small></span>' +
-          '<span class="chip ' + (p.activo === false ? 'chip-C' : 'chip-A') + '"><b>' + (p.activo === false ? 'Suspendida' : 'Activa') + '</b></span></a></li>'; }).join('') + '</ul>'
+        return '<li><a class="fila" href="#' + RA + '/prof/' + p.id + '">' + avatar(p.nombre.replace(/^Prof\.?\s*/i, ''), i) + '<span class="fila-txt"><strong>' + esc(p.nombre) + '</strong><small>' + esc(S.usuarioDe(p)) + '</small><small>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</small></span>' +
+          '<span class="chip ' + (p.activo === false || S.vencido(p) ? 'chip-C' : 'chip-A') + '"><b>' + (p.activo === false ? 'Suspendida' : S.vencido(p) ? 'Vencida' : 'Activa') + '</b></span></a></li>'; }).join('') + '</ul>'
         : vacio('Aún no hay profesores', 'Cree la cuenta del primer profesor que le compre NotaClara.')) +
-      '<a class="btn btn-pri" href="#/admin/nuevo">' + I.plus + ' Nuevo profesor</a>' + (S.enNube ? vUso() + formClave() + '<p class="ayuda">Si acaba de entrar, puede dejar vacía la contraseña actual.</p>' : '') + '</main>';
+      '<a class="btn btn-pri" href="#' + RA + '/nuevo">' + I.plus + ' Nuevo profesor</a>' + (S.enNube ? vUso() + formClave() + '<p class="ayuda">Si acaba de entrar, puede dejar vacía la contraseña actual.</p>' : '') + '</main>';
+  }
+  const diaMs = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function textoAcceso(p) {
+    if (!p.vence) return 'Sin fecha de vencimiento';
+    const dias = Math.ceil((p.vence - Date.now()) / 86400000);
+    return dias <= 0 ? 'Venció el ' + fechaLarga(diaMs(p.vence)) : 'Hasta el ' + fechaLarga(diaMs(p.vence)) + ' (' + (dias === 1 ? 'queda 1 día' : 'quedan ' + dias + ' días') + ')';
   }
   function vUso() {
     const u = S.usoHoy(); const pct = (n, t) => Math.min(100, n / t * 100); const txt = (n, t) => { const p = n / t * 100; return (p > 0 && p < 1 ? 'menos del 1' : Math.round(p)) + ' %'; };
@@ -216,12 +223,14 @@
       '<a class="btn btn-link" target="_blank" rel="noopener" href="https://console.firebase.google.com/project/notaclara-1bca5/firestore/databases/-default-/usage">Ver el uso exacto en Firebase</a></section>';
   }
   function vAdminNuevo() {
-    return barra('Nuevo profesor', '/admin') + '<main><form data-form="admin-nuevo" novalidate>' +
+    return barra('Nuevo profesor', RA) + '<main><form data-form="admin-nuevo" novalidate>' +
       campo('nombre', 'Nombre del profesor', 'text', 'placeholder="Prof. Juan Quispe"') +
       campo('email', 'Usuario para entrar', 'text', 'autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="juan.quispe"') +
       '<p class="ayuda">Se arma solo con el nombre; puede cambiarlo. Si pone el correo real del profesor, también sirve como usuario.</p>' +
       campo('clave', 'Contraseña inicial (mínimo 6)', 'text', 'autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(S.claveNueva()) + '"') +
       '<p class="ayuda">El profesor la cambia después en Ajustes. Mejor una que no se adivine con solo saber su nombre.</p>' +
+      '<label class="campo"><span>Tiempo de acceso</span><select name="meses"><option value="1">1 mes</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">1 año</option><option value="0">Sin límite</option></select></label>' +
+      '<p class="ayuda">Al vencer, el profesor y las familias de sus alumnos dejan de poder entrar hasta que usted renueve. No se borra nada.</p>' +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Crear cuenta</button></form></main>';
   }
   function mensajeProfesor(p) {
@@ -229,16 +238,27 @@
   }
   function vAdminProf(p) {
     const d = S.datosProfesor(p.id); const act = p.activo !== false;
-    return barra(p.nombre, '/admin') + '<main>' +
+    return barra(p.nombre, RA) + '<main>' +
       '<section class="bloque"><div class="resumen"><span class="chip ' + (act ? 'chip-A' : 'chip-C') + '"><b>' + (act ? 'Activa' : 'Suspendida') + '</b></span><span>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</span></div></section>' +
       '<section class="bloque"><h2>Acceso del profesor</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(S.usuarioDe(p)) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(p.clave || 'El profesor la cambió') + '</dd></div></dl>' +
       '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeProfesor(p)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
       '<button class="btn btn-sec" data-action="copiar-prof" data-id="' + p.id + '">' + I.copy + ' Copiar</button></div>' +
       '<button class="btn btn-link" data-action="clave-prof" data-id="' + p.id + '">Crear una contraseña nueva</button></section>' +
+      (S.enNube ? '<section class="bloque"><h2>Tiempo de acceso</h2><p class="acceso-hasta' + (S.vencido(p) ? ' vencido' : '') + '">' + textoAcceso(p) + '</p>' +
+        '<div class="fila-btns renovar">' + [[1, '+ 1 mes'], [3, '+ 3 meses'], [12, '+ 1 año']].map(m => '<button class="btn btn-sec" data-action="renovar" data-id="' + p.id + '" data-m="' + m[0] + '">' + m[1] + '</button>').join('') + '</div>' +
+        '<button class="btn btn-link" data-action="renovar" data-id="' + p.id + '" data-m="0">Dejar sin límite</button>' +
+        '<button class="btn btn-link" data-action="renovar" data-id="' + p.id + '" data-m="-1">Terminar el acceso hoy</button>' +
+        '<p class="ayuda">Al vencer, el profesor y las familias de sus alumnos no pueden entrar. Sus datos se conservan y vuelven al renovar.</p></section>' : '') +
       '<button class="btn ' + (act ? 'btn-peligro' : 'btn-sec') + '" data-action="activar-prof" data-id="' + p.id + '" data-v="' + (act ? '0' : '1') + '">' + (act ? 'Suspender esta cuenta' : 'Reactivar esta cuenta') + '</button></main>';
   }
 
   /* ---------- Profesor ---------- */
+  // Cuando al profesor le quedan pocos días de acceso, se le avisa arriba de sus cursos
+  function avisoVence() {
+    const p = S.profesor(); if (!p || !p.vence) return '';
+    const dias = Math.ceil((p.vence - Date.now()) / 86400000); if (dias > 7) return '';
+    return '<p class="aviso-vence">' + (dias <= 1 ? 'Su acceso a NotaClara vence hoy.' : 'Su acceso a NotaClara vence en ' + dias + ' días.') + ' Comuníquese con NotaClara para renovarlo.</p>';
+  }
   function vSalones() {
     const ss = S.salones(); const hoy = fechaLarga(S.hoy());
     const lista = ss.length ? '<div class="cursos">' + ss.map((s, i) => {
@@ -254,7 +274,7 @@
     }).join('') + '</div>'
       : vacio('Cree su primer salón', 'Un salón es un grupo de alumnos en un curso, por ejemplo “3ro B · Matemática”.');
     return barra('Mis salones', null, '<a class="icon-btn" href="#/ajustes" aria-label="Ajustes">' + I.gear + '</a>') +
-      '<main><div class="saludo-caja"><p class="saludo saludo-g">Hola, ' + esc(S.profesor().nombre) + '</p><p class="saludo">' + hoy.charAt(0).toUpperCase() + hoy.slice(1) + '</p></div>' + lista +
+      '<main><div class="saludo-caja"><p class="saludo saludo-g">Hola, ' + esc(S.profesor().nombre) + '</p><p class="saludo">' + hoy.charAt(0).toUpperCase() + hoy.slice(1) + '</p></div>' + avisoVence() + lista +
       '<a class="btn btn-sec" href="#/salon-nuevo">' + I.plus + ' Nuevo curso</a></main>';
   }
   function vSalonNuevo() {
@@ -607,7 +627,7 @@
     if (cinta) { cinta.hidden = !S.simulando; cinta.innerHTML = S.simulando ? '<span>Simulación: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a>' : ''; }
     const ses = S.sesion; let html, despues;
     if (!ses) {
-      html = r[0] === 'admin' ? vAdminEntrada() : vEntrada(r[1]);
+      html = r[0] === RA.slice(1) ? vAdminEntrada() : vEntrada(r[1]);
     } else if (ses.rol === 'admin') {
       html = r[1] === 'nuevo' ? vAdminNuevo() : r[1] === 'prof' && r[2] && S.profesor(r[2]) ? vAdminProf(S.profesor(r[2])) : vAdmin();
     } else if (ses.rol === 'profesor') {
@@ -787,14 +807,14 @@
   const FORMS = {
     async 'entrar-familia'(f, d) { const r = await S.entrarFamilia(d.usuario, d.clave); r.error ? error(f, r.error) : ir('/'); },
     async 'entrar-profesor'(f, d) { const r = await S.entrarProfesor(d.email, d.clave); r.error ? error(f, r.error) : ir('/salones'); },
-    async 'admin-entrar'(f, d) { const r = await S.entrarAdmin(d.email, d.clave); r.error ? error(f, r.error) : ir('/admin'); },
+    async 'admin-entrar'(f, d) { const r = await S.entrarAdmin(d.email, d.clave); r.error ? error(f, r.error) : ir(RA); },
     async 'admin-nuevo'(f, d) {
       if (!d.nombre.trim()) return error(f, 'Escriba el nombre del profesor.');
       d.email = d.email.trim().toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(d.email) && !/^[a-z0-9][a-z0-9._-]{2,}$/.test(d.email)) return error(f, 'El usuario va en minúsculas, sin espacios ni tildes. Ejemplo: juan.quispe');
       if ((d.clave || '').trim().length < 6) return error(f, 'La contraseña debe tener al menos 6 caracteres.');
-      const r = await S.crearProfesor(d.nombre, d.email, d.clave.trim()); if (r.error) return error(f, r.error);
-      toast('Cuenta creada'); ir('/admin/prof/' + r.id);
+      const r = await S.crearProfesor(d.nombre, d.email, d.clave.trim(), Number(d.meses)); if (r.error) return error(f, r.error);
+      toast('Cuenta creada'); ir(RA + '/prof/' + r.id);
     },
     async 'clave'(f, d) {
       if (d.nueva.trim().length < 6) return error(f, 'La contraseña nueva debe tener al menos 6 caracteres.');
@@ -858,9 +878,13 @@
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
+    'renovar'(b) {
+      const m = Number(b.dataset.m);
+      if (m === -1 && !confirm('El profesor y sus familias dejarán de poder entrar desde ahora. ¿Terminar el acceso?')) return;
+      ocupar(b, S.renovarProfesor(b.dataset.id, m)).then(r => { toast(r && r.error ? r.error : m === -1 ? 'Acceso terminado' : m === 0 ? 'Acceso sin límite' : 'Acceso renovado'); render(); });
+    },
     'ojo'(b) { const i = b.parentNode.querySelector('input'); const ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña'); i.focus(); },
     'salir-barra'() { if (salirSeguro('¿Cerrar sesión?')) { S.salir(); ir('/'); } },
-    'demo-admin'() { S.entrarAdmin('admin@notaclara.pe', 'admin123'); ir('/admin'); },
     'tema'(b) { localStorage.setItem('notaclara.tema', b.dataset.v); document.documentElement.dataset.tema = b.dataset.v; render(); },
     'cerrar-noti'(b) { b.closest('.noti').classList.add('fuera'); },
     'copiar-prof'(b) { (navigator.clipboard ? navigator.clipboard.writeText(mensajeProfesor(S.profesor(b.dataset.id))) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('No se pudo copiar. Use el botón de WhatsApp.')); },
