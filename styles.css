@@ -755,3 +755,37 @@ body:has(main.con-pie):not(:has(.nav-abajo)) .cinta-sim { bottom: calc(84px + en
 .campo select { min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #fff; font: inherit; color: inherit; }
 
 .btn-borrar { color: #b91c1c; margin-top: 8px; }
+
+/* ---------- Sorteo a pantalla completa ---------- */
+.sorteo-pie { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sorteo-zona.completa { position: fixed; inset: 0; z-index: 80; margin: 0; border-radius: 0; background: var(--fondo); overflow-y: auto; display: flex; flex-direction: column; align-items: center;
+  padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
+.sorteo-zona.completa > * { width: min(100%, 1100px); }
+.sorteo-zona.completa .sorteo-cuerpo { flex: 1; justify-content: center; }
+.sorteo-zona.completa .sorteo { min-height: 30vh; padding: 36px 20px; }
+.sorteo-zona.completa .sorteo-nom { font-size: clamp(2rem, 6vw, 4.5rem); }
+.sorteo-zona.completa .sorteo-queda { font-size: 1.05rem; }
+.sorteo-zona.completa .ruleta { width: min(100%, 68vh, 760px); }
+.sorteo-zona.completa .sorteo-cuerpo .btn { min-width: min(100%, 320px); font-size: 1.1rem; }
+.con-completa { overflow: hidden; }
+.con-completa .nav-abajo, .con-completa .cinta-sim { display: none; }
+/* Echada (computadora, tablet horizontal): la ruleta o la carrera a un lado y el nombre con los botones al otro */
+@media (orientation: landscape) and (min-width: 800px) {
+  .sorteo-zona.completa .escena:has(.ruleta), .sorteo-zona.completa .escena:has(.rio) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px 32px; align-items: center; align-content: center; grid-auto-rows: min-content; }
+  .sorteo-zona.completa .escena > * { grid-column: 2; }
+  .sorteo-zona.completa .escena > .ruleta, .sorteo-zona.completa .escena > .rio { grid-column: 1; grid-row: 1 / span 3; }
+  .sorteo-zona.completa .ruleta { width: min(100%, calc(100vh - 200px)); margin: 0 auto; }
+  .sorteo-zona.completa .rio { display: flex; flex-direction: column; height: calc(100vh - 200px); max-height: calc(var(--carriles, 30) * 52px); }
+  .sorteo-zona.completa .carril { flex: 1 1 0; height: auto; min-height: 22px; }
+  .sorteo-zona.completa .carril-nom { width: 150px; font-size: .9rem; }
+  .sorteo-zona.completa .nada { top: 50%; margin-top: -15px; }
+  .sorteo-zona.completa .sorteo-nom { font-size: clamp(2rem, 4.2vw, 4rem); }
+}
+.con-completa main { animation: none; transform: none; }
+
+/* ---------- Duración de la carrera de patitos ---------- */
+.dura { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: .9rem; color: var(--tinta-2); }
+.dura > span { margin-right: 4px; font-weight: 600; }
+.dura button { min-width: 52px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--panel); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.dura button[aria-pressed=true] { background: var(--verde-osc); color: #fff; }
+@media (orientation: landscape) and (min-width: 800px) { .sorteo-zona.completa .escena > .rio { grid-row: 1 / span 4; } }

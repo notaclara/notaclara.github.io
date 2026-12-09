@@ -366,6 +366,7 @@
     if (modoSorteo === 'ruleta') return res + '<div class="ruleta">' + ruedaSvg(nombres) + '</div>' +
       '<button class="btn btn-pri" data-action="girar" data-id="' + salonId + '">' + I.dado + ' Girar</button>';
     if (modoSorteo === 'patos') return res + '<button class="btn btn-pri" data-action="carrera" data-id="' + salonId + '">' + I.dado + ' ¡Largada!</button>' +
+      '<div class="dura" role="group" aria-label="Cuánto dura la carrera"><span>Duración</span>' + [5, 10, 20, 40].map(n => '<button type="button" data-action="dura-patos" data-v="' + n + '" aria-pressed="' + (duraPatos() === n) + '">' + n + ' s</button>').join('') + '</div>' +
       '<div class="rio">' + nombres.map((nom, i) => '<div class="carril" data-al="' + q[i] + '"><span class="carril-nom">' + esc(nom) + '</span><span class="pista"><span class="nada">' + pato(i) + '</span></span></div>').join('') + '</div>';
     return res + '<button class="btn btn-pri" data-action="sortear" data-id="' + salonId + '">' + I.dado + ' Elegir alumno</button>';
   }
@@ -406,16 +407,33 @@
     return '<p class="ayuda">¿De cuántos alumnos cada grupo?</p><div class="periodos">' + [2, 3, 4, 5, 6].map(n =>
       '<button type="button" data-action="grupos" data-id="' + salonId + '" data-n="' + n + '" aria-pressed="false">' + n + '</button>').join('') + '</div><div class="grupos" aria-live="polite"></div>';
   }
+  // Cuánto dura más o menos la carrera de patitos (lo elige el profesor y se recuerda)
+  function duraPatos() { const n = Number(localStorage.getItem('notaclara.patos')); return [5, 10, 20, 40].includes(n) ? n : 5; }
   function sorteoCuerpo(salonId) {
     return modoSorteo === 'grupos' ? '<div class="bloque-grupos">' + escenaGrupos(salonId) + '</div>'
       : '<div class="escena">' + escena(salonId) + '</div><button class="btn btn-link" data-action="sorteo-reiniciar" data-id="' + salonId + '">Empezar de nuevo con todos</button>';
   }
+  // Pantalla completa del sorteo, para proyectarlo o usarlo en tablet echada
+  const I_COMPLETA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  function botonCompleta(si) { return '<button type="button" class="btn-sonido btn-completa" data-action="completa" aria-pressed="' + si + '">' + I_COMPLETA + (si ? 'Salir de pantalla completa' : 'Pantalla completa') + '</button>'; }
+  function ponerCompleta(si) {
+    const z = app.querySelector('.sorteo-zona'); if (!z) return;
+    z.classList.toggle('completa', si); document.documentElement.classList.toggle('con-completa', si);
+    const b = z.querySelector('.btn-completa'); if (b) b.outerHTML = botonCompleta(si);
+    // Donde el navegador lo permite se usa su pantalla completa real; en iPhone basta con cubrir la página
+    const el = document.fullscreenElement || document.webkitFullscreenElement;
+    try {
+      if (si && !el) { const f = z.requestFullscreen || z.webkitRequestFullscreen; if (f) { const r = f.call(z); if (r && r.catch) r.catch(() => {}); } }
+      if (!si && el) { const f = document.exitFullscreen || document.webkitExitFullscreen; if (f) { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } }
+    } catch (e) { /* queda la versión que cubre la página */ }
+  }
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement)) ponerCompleta(false); }));
   function vSorteo(salon) {
     const modos = [['rapido', 'Rápido'], ['ruleta', 'Ruleta'], ['patos', 'Patitos'], ['grupos', 'Grupos']];
     return barra('Sorteo y grupos', '/salon/' + salon.id + '/alumnos') + '<main>' +
-      '<section class="bloque"><div class="periodos" role="group" aria-label="Qué quiere hacer">' + modos.map(m =>
+      '<section class="bloque sorteo-zona"><div class="periodos" role="group" aria-label="Qué quiere hacer">' + modos.map(m =>
         '<button type="button" data-action="modo-sorteo" data-id="' + salon.id + '" data-v="' + m[0] + '" aria-pressed="' + (modoSorteo === m[0]) + '">' + m[1] + '</button>').join('') + '</div>' +
-        '<div class="sorteo-cuerpo">' + sorteoCuerpo(salon.id) + '</div>' + botonSonido() + '</section></main>';
+        '<div class="sorteo-cuerpo">' + sorteoCuerpo(salon.id) + '</div><div class="sorteo-pie">' + botonSonido() + botonCompleta(false) + '</div></section></main>';
   }
   function vAlumnosNuevo(salon) {
     return barra('Agregar alumnos', '/salon/' + salon.id + '/alumnos') + '<main><form data-form="alumnos-nuevo" data-salon="' + salon.id + '" novalidate>' +
@@ -620,6 +638,7 @@
 
   /* ---------- Rutas ---------- */
   function render() {
+    document.documentElement.classList.remove('con-completa');
     pararDictado();
     const r = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
     if (r[0] === 'simular') { r[1] === 'salir' ? S.salirSimulacion() : S.simulando && r[1] ? S.simularRol(r[1]) : S.simular(r[1]); return ir(r[1] === 'salir' || r[1] === 'familia' ? '/' : '/salones'); }
@@ -879,6 +898,8 @@
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
+    'dura-patos'(b) { if (corriendo) return; localStorage.setItem('notaclara.patos', b.dataset.v); b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
+    'completa'(b) { ponerCompleta(b.getAttribute('aria-pressed') !== 'true'); },
     'borrar-prof'(b) {
       const p = S.profesor(b.dataset.id); const d = S.datosProfesor(p.id);
       if (!confirm('Se eliminará la cuenta de ' + p.nombre + ' (' + S.usuarioDe(p) + ') con ' + plural(d.salones, 'curso', 'cursos') + ' y ' + plural(d.alumnos, 'alumno', 'alumnos') + ', sus notas y los accesos de las familias.\n\nNo se puede deshacer. ¿Eliminar?')) return;
@@ -942,7 +963,7 @@
       const carriles = [...caja.querySelectorAll('.carril')]; if (!carriles.length) return;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || carriles.length === 1) { const c = carriles[Math.floor(Math.random() * carriles.length)]; c.classList.add('gana'); return anunciar(id, c.dataset.al); }
       corriendo = true; caja.querySelector('[data-action=carrera]').disabled = true; caja.querySelector('.sorteo-nom').textContent = '¡Vamos, patitos!'; caja.querySelector('.rio').classList.add('en-carrera');
-      const pista = carriles[0].querySelector('.pista'); const meta = pista.clientWidth - 38; const base = meta / 6.5;
+      const pista = carriles[0].querySelector('.pista'); const meta = pista.clientWidth - 38; const base = meta / (duraPatos() * 1.3);
       const ps = carriles.map(c => ({ c, el: c.querySelector('.nada'), x: 0, v: base, cambio: 0 })); let antes = performance.now(); let plop = antes + 400; Sonido.salida();
       const paso = (t) => {
         if (!document.body.contains(pista)) { corriendo = false; return; }
