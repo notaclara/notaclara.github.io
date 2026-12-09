@@ -249,7 +249,8 @@
         '<button class="btn btn-link" data-action="renovar" data-id="' + p.id + '" data-m="0">Dejar sin límite</button>' +
         '<button class="btn btn-link" data-action="renovar" data-id="' + p.id + '" data-m="-1">Terminar el acceso hoy</button>' +
         '<p class="ayuda">Al vencer, el profesor y las familias de sus alumnos no pueden entrar. Sus datos se conservan y vuelven al renovar.</p></section>' : '') +
-      '<button class="btn ' + (act ? 'btn-peligro' : 'btn-sec') + '" data-action="activar-prof" data-id="' + p.id + '" data-v="' + (act ? '0' : '1') + '">' + (act ? 'Suspender esta cuenta' : 'Reactivar esta cuenta') + '</button></main>';
+      '<button class="btn ' + (act ? 'btn-peligro' : 'btn-sec') + '" data-action="activar-prof" data-id="' + p.id + '" data-v="' + (act ? '0' : '1') + '">' + (act ? 'Suspender esta cuenta' : 'Reactivar esta cuenta') + '</button>' +
+      (S.enNube ? '<button class="btn btn-link btn-borrar" data-action="borrar-prof" data-id="' + p.id + '">Eliminar esta cuenta para siempre</button>' : '') + '</main>';
   }
 
   /* ---------- Profesor ---------- */
@@ -878,6 +879,11 @@
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
+    'borrar-prof'(b) {
+      const p = S.profesor(b.dataset.id); const d = S.datosProfesor(p.id);
+      if (!confirm('Se eliminará la cuenta de ' + p.nombre + ' (' + S.usuarioDe(p) + ') con ' + plural(d.salones, 'curso', 'cursos') + ' y ' + plural(d.alumnos, 'alumno', 'alumnos') + ', sus notas y los accesos de las familias.\n\nNo se puede deshacer. ¿Eliminar?')) return;
+      ocupar(b, S.borrarProfesor(p.id)).then(r => { if (r && r.error) return toast(r.error); toast('Cuenta eliminada'); ir(RA); });
+    },
     'renovar'(b) {
       const m = Number(b.dataset.m);
       if (m === -1 && !confirm('El profesor y sus familias dejarán de poder entrar desde ahora. ¿Terminar el acceso?')) return;

@@ -473,6 +473,16 @@
       const p = S.profesor(id); const vence = meses === 0 ? 0 : meses < 0 ? Date.now() - 1000 : sumarMeses(Math.max(Date.now(), p.vence || 0), meses);
       return intento(async () => { await N.escribir(await fichaSesion(), 'profesores/' + id, { vence }); p.vence = vence; guardarLocal(); });
     },
+    // Borra la cuenta del profesor con todos sus cursos y los accesos de sus familias. No se puede deshacer.
+    borrarProfesor(id) {
+      return intento(async () => {
+        const t = await fichaSesion();
+        const docs = [].concat((await N.buscar(t, 'salones', 'profesorId', id)).map(d => 'salones/' + d._id), (await N.buscar(t, 'familias', 'profesorId', id)).map(d => 'familias/' + d._id));
+        for (let i = 0; i < docs.length; i += 6) await Promise.all(docs.slice(i, i + 6).map(r => N.borrar(t, r)));
+        await N.borrar(t, 'profesores/' + id);
+        db.profesores = db.profesores.filter(p => p.id !== id); guardarLocal();
+      });
+    },
     datosProfesor(id) { const c = (S.profesor(id) || {}).cuenta; if (c) return c; const ss = db.salones.filter(x => x.profesorId === id); return { salones: ss.length, alumnos: db.alumnos.filter(a => ss.some(x => x.id === a.salonId)).length }; },
     cambiarClave(actual, nueva) {
       if (adminNube()) return intento(async () => { const r = actual ? await N.entrar(db.sesion.email, actual) : { t: await fichaSesion() }; const n = await N.cambiarClave(r.t, nueva); db.sesion.nube.rt = n.rt; guardarLocal(); });
