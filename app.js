@@ -1,0 +1,1024 @@
+/* NotaClara · pantallas */
+(function () {
+  const S = window.Store;
+  const app = document.getElementById('app');
+  const MESES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const ESTADOS = { P: 'Presente', T: 'Tarde', F: 'Falta', J: 'Justificada' };
+  let orden = 'az'; const bolsa = {}; let grupoTexto = ''; let modoSorteo = 'rapido'; let corriendo = false;
+  const ROM = ['I', 'II', 'III', 'IV'];
+  const perNombre = (salon, n, corto) => ROM[n - 1] + ' ' + (corto ? (salon.tipoPeriodo === 'Trimestre' ? 'Trim' : 'Bim') : (salon.tipoPeriodo || 'Bimestre'));
+  function periodos(salon, soloVer) {
+    const ver = S.periodo(salon.id); const actual = salon.actual || 1; const n = salon.periodos || 4;
+    return '<div class="per"><div class="periodos" role="group" aria-label="' + (salon.tipoPeriodo || 'Bimestre') + '">' + Array.from({ length: n }, (_, i) =>
+      '<button type="button" data-action="periodo" data-salon="' + salon.id + '" data-v="' + (i + 1) + '" aria-pressed="' + (ver === i + 1) + '"' + (actual === i + 1 ? ' class="actual" title="Periodo actual"' : '') + '>' + perNombre(salon, i + 1, true) + '</button>').join('') + '</div>' +
+      (ver !== actual ? (soloVer ? '<p class="ayuda">Está viendo un periodo anterior. El actual es el ' + perNombre(salon, actual) + '.</p>'
+        : '<button type="button" class="btn btn-link per-fijar" data-action="fijar-periodo" data-salon="' + salon.id + '" data-v="' + ver + '">Empezar el ' + perNombre(salon, ver) + ' (hacerlo el actual)</button>') : '') + '</div>';
+  }
+  const temaActual = () => localStorage.getItem('notaclara.tema') || 'oceano';
+  document.documentElement.dataset.tema = temaActual();
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const fecha = (iso) => { const p = iso.split('-').map(Number); return p[2] + ' ' + MESES[p[1] - 1]; };
+  const fechaLarga = (iso) => { const p = iso.split('-').map(Number); const dt = new Date(p[0], p[1] - 1, p[2]); return DIAS[dt.getDay()] + ' ' + p[2] + ' de ' + MESES[p[1] - 1]; };
+  const num = (v) => v === null ? '–' : (Math.round(v * 10) / 10).toString().replace('.', ',');
+  const cuando = (ts) => {
+    const d = new Date(ts); const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return (iso === S.hoy() ? 'hoy' : 'el ' + fecha(iso)) + ' a las ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  };
+  const iniciales = (n) => { const p = n.split(','); const a = (p[0] || '').trim()[0] || ''; const b = ((p[1] || '').trim()[0]) || ((p[0] || '').trim().split(/\s+/)[1] || '')[0] || ''; return (b + a).toUpperCase(); };
+  const avatar = (n, i) => '<span class="avatar av-' + (i % 4) + '" aria-hidden="true">' + esc(iniciales(n)) + '</span>';
+  const nombreCorto = (n) => { const p = n.split(','); return (p[1] || p[0]).trim().split(/\s+/)[0]; };
+  const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+
+  const svg = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+  const I = {
+    back: svg('<path d="M15 5l-7 7 7 7"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    grupo: svg('<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14c2.3 0 4 1.5 4 4"/>'),
+    lista: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>'),
+    go: svg('<path d="M9 5l7 7-7 7"/>'),
+    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'),
+    alert: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>'),
+    ok: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>'),
+    send: svg('<path d="M4 12l16-8-6 16-3-6z"/>'),
+    copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>'),
+    print: svg('<path d="M7 8V4h10v4M7 17H5a2 2 0 01-2-2v-5a2 2 0 012-2h14a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="7" y="14" width="10" height="6"/>'),
+    out: svg('<path d="M10 4H6a2 2 0 00-2 2v12a2 2 0 002 2h4M15 8l4 4-4 4M19 12H9"/>'),
+    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+    mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/>'),
+    stop: svg('<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'),
+    bell: svg('<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0"/>'),
+    down: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
+    up: svg('<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>'),
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>'),
+    x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    cal: svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'),
+    dado: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5v.01M15.5 15.5v.01M12 12v.01M15.5 8.5v.01M8.5 15.5v.01"/>')
+  };
+  const CAT = {
+    'Tarea': { c: 0, i: svg('<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>') },
+    'Exposición': { c: 1, i: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>') },
+    'Trabajo en clase': { c: 2, i: svg('<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.3"/><path d="M17 14c2.3 0 4 1.5 4 4"/>') },
+    'Actividad de refuerzo': { c: 3, i: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') },
+    'Práctica calificada': { c: 4, i: svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 14l2 2 4-4"/>') },
+    'Examen': { c: 5, i: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>') }
+  };
+  const CAT_OTRO = { c: 6, i: svg('<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1.3"/>') };
+  const cat = (tipo) => { const m = CAT[tipo] || CAT_OTRO; return '<span class="cat cat-' + m.c + '" aria-hidden="true">' + m.i + '</span>'; };
+
+  function toast(msg) {
+    const t = document.getElementById('toast'); t.innerHTML = I.ok + '<span>' + esc(msg) + '</span>'; t.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2800);
+  }
+  function ir(ruta) { if (location.hash === '#' + ruta) render(); else location.hash = ruta; }
+
+  function chip(v) {
+    const l = S.letra(v);
+    if (!l) return '<span class="chip chip-vacio">Sin notas</span>';
+    return '<span class="chip chip-' + l + '"><b>' + num(v) + '</b></span>';
+  }
+  function barra(titulo, atras, extra) {
+    return '<header class="bar">' +
+      (atras ? '<a class="icon-btn" href="#' + atras + '" aria-label="Volver">' + I.back + '</a>' : '<span class="marca" aria-hidden="true">N</span>') +
+      '<h1 tabindex="-1">' + esc(titulo) + '</h1>' + (extra || '') +
+      (S.sesion && !/data-action="salir/.test(extra || '') ? '<button class="icon-btn bar-salir" data-action="salir-barra" aria-label="Cerrar sesión" title="Cerrar sesión">' + I.out + '<span>Salir</span></button>' : '') + '</header>';
+  }
+  /* Navegación del aula: barra fija abajo, al alcance del pulgar, con "Poner notas" siempre al centro */
+  function tabs(salonId, activo) {
+    const base = '#/salon/' + salonId + '/';
+    const item = (id, txt, ico) => '<a href="' + base + id + '"' + (id === activo ? ' aria-current="page"' : '') + '>' + ico + '<span>' + txt + '</span></a>';
+    return '<nav class="nav-abajo" aria-label="Secciones del salón">' + item('alumnos', 'Alumnos', I.grupo) + item('notas', 'Notas', I.lista) +
+      '<a class="nav-mas" href="' + base + 'actividad-nueva" aria-label="Poner notas">' + I.plus + '<span>Poner notas</span></a>' +
+      item('asistencia', 'Asistencia', I.cal) + item('avisos', 'Avisos', I.bell) + '</nav>';
+  }
+  function vacio(titulo, texto) { return '<div class="vacio"><h2>' + titulo + '</h2><p>' + texto + '</p></div>'; }
+  function campo(name, label, type, attrs, value) {
+    return '<label class="campo"><span>' + label + '</span><input name="' + name + '" type="' + type + '" ' + (attrs || '') + ' value="' + esc(value || '') + '" required></label>';
+  }
+  function notaTag(n) {
+    return !n || (n.valor === null && !n.np) ? '<span class="nota nota-vacia">Sin nota</span>'
+      : n.np ? '<span class="nota nota-np">No presentó</span>'
+      : '<span class="nota nota-' + S.letra(n.valor) + '">' + n.valor + '</span>';
+  }
+
+  /* ---------- Gráficos ---------- */
+  function gTendencia(a) {
+    const s = S.serie(a.id);
+    if (!s.length) return '<p class="ayuda">Cuando tenga notas, aparecerán aquí.</p>';
+    return '<ol class="cols" aria-label="Notas de ' + esc(nombreCorto(a.nombre)) + ', de la más antigua a la más reciente">' + s.map((p, i) =>
+      '<li style="--i:' + i + '" title="' + esc(p.act.tipo + ' «' + p.act.nombre + '», ' + fecha(p.act.fecha) + ': ' + (p.np ? 'no presentó' : p.valor)) + '">' +
+      '<b' + (p.np ? ' class="col-np"' : '') + '>' + (p.np ? 'NP' : p.valor) + '</b><span class="col-pista">' + (p.np ? '' : '<i class="seg-' + S.letra(p.valor) + '" style="height:' + Math.max(5, p.valor * 5) + '%"></i>') + '</span>' +
+      '<small>' + fecha(p.act.fecha) + '</small></li>').join('') + '</ol>';
+  }
+  function gCategorias(a) {
+    const cs = S.porCategoria(a.id);
+    if (!cs.length) return '';
+    return '<ul class="barras">' + cs.map(c => '<li title="' + esc(c.tipo + ': promedio ' + num(c.prom) + ' en ' + plural(c.items.length, 'actividad', 'actividades')) + '">' + cat(c.tipo) +
+      '<div class="barra-txt"><span>' + esc(c.tipo) + (c.np ? ' <small class="aviso">' + c.np + ' sin presentar</small>' : '') + '</span>' +
+      '<div class="pista-b"><div class="lleno" data-ancho="' + Math.max(2, c.prom * 5) + '"></div></div></div>' + chip(c.prom) + '</li>').join('') + '</ul>';
+  }
+  function asistenciaBloque(a) {
+    const as = S.asistenciaAlumno(a.id); const dias = as.P + as.T + as.F + as.J;
+    const pct = dias ? Math.round((as.P + as.T) * 100 / dias) : null;
+    return '<section class="bloque"><h2>Asistencia</h2><div class="panel"><dl class="datos"><div><dt>Asistió</dt><dd>' + (pct === null ? '–' : pct + '%') + '</dd></div>' +
+      '<div class="' + (as.F ? 'mal' : '') + '"><dt>Faltas</dt><dd>' + as.F + '</dd></div><div><dt>Tardanzas</dt><dd>' + as.T + '</dd></div></dl>' +
+      (as.detalle.length ? '<ul class="lista lista-plana">' + as.detalle.map(d => '<li class="fila"><span class="fila-txt"><strong>' + ESTADOS[d.estado] + '</strong><small>' + fechaLarga(d.fecha) + '</small></span></li>').join('') + '</ul>' : '<p class="ayuda">Sin faltas ni tardanzas registradas.</p>') +
+      '</div></section>';
+  }
+  function estadisticas(a) {
+    return '<section class="bloque"><h2>Cómo va</h2><div class="panel">' + gTendencia(a) + '</div></section>' +
+      (S.porCategoria(a.id).length ? '<section class="bloque"><h2>Promedio por tipo de actividad</h2><div class="panel">' + gCategorias(a) + '</div></section>' : '') + asistenciaBloque(a);
+  }
+  function notasPorCategoria(a) {
+    const cs = S.porCategoria(a.id);
+    if (!cs.length) return '<p class="ayuda">Todavía no hay actividades calificadas.</p>';
+    return cs.map(c => '<div class="grupo"><div class="grupo-cab">' + cat(c.tipo) + '<h3>' + esc(c.tipo) + '</h3>' + chip(c.prom) + '</div><ul class="lista">' +
+      c.items.map(x => '<li class="fila"><span class="fila-txt"><strong>' + esc(x.act.nombre) + '</strong><small>' + fecha(x.act.fecha) + '</small></span>' + notaTag(x.n) + '</li>').join('') + '</ul></div>').join('');
+  }
+  function gSalon(salon) {
+    const r = S.resumenSalon(salon.id); const l = S.letra(r.prom);
+    if (!l) return '';
+    return '<section class="salon-prom sp-' + l + '"><span class="sp-txt"><small>Promedio del salón</small><strong>' + num(r.prom) + '</strong></span></section>';
+  }
+  function herramienta(href, icono, titulo, texto) {
+    return '<a class="herram" href="#' + href + '"><span class="cat cat-6" aria-hidden="true">' + icono + '</span><span class="fila-txt"><strong>' + titulo + '</strong><small>' + texto + '</small></span>' + I.go + '</a>';
+  }
+
+  /* ---------- Entrada ---------- */
+  function vEntrada(modo) {
+    const fam = modo !== 'profesor';
+    return '<div class="portada"><img src="icon.svg" alt="" width="72" height="72"><strong>NotaClara</strong><span>Notas y asistencia al día</span></div><main class="entrada">' +
+      '<div class="seg" role="tablist" aria-label="Tipo de cuenta">' +
+        '<a role="tab" href="#/entrar/familia" aria-selected="' + fam + '">Soy papá o mamá</a>' +
+        '<a role="tab" href="#/entrar/profesor" aria-selected="' + !fam + '">Soy profesor</a></div>' +
+      (fam
+        ? '<form data-form="entrar-familia" novalidate>' +
+            '<p class="ayuda">Escriba el usuario y la contraseña que le envió el profesor de su hijo.</p>' +
+            campo('usuario', 'Usuario', 'text', 'autocapitalize="none" autocomplete="username" placeholder="perez.luis.123"') +
+            campo('clave', 'Contraseña', 'text', 'autocapitalize="none" autocomplete="current-password"') +
+            '<p class="error" role="alert" hidden></p>' +
+            '<button class="btn btn-pri" type="submit">Ver las notas de mi hijo</button></form>' +
+          '<button class="btn btn-link" data-action="demo-familia">Probar con un alumno de ejemplo</button>'
+        : '<form data-form="entrar-profesor" novalidate>' +
+            campo('email', 'Correo', 'email', 'autocomplete="email"') +
+            campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
+            '<p class="error" role="alert" hidden></p>' +
+            '<button class="btn btn-pri" type="submit">Entrar</button></form>' +
+          '<p class="ayuda centro">¿Es profesor y aún no tiene cuenta? Solicítela a NotaClara.</p>' +
+          '<button class="btn btn-link" data-action="demo-profesor">Probar con un salón de ejemplo</button>') +
+      '</main>';
+  }
+  function temas() {
+    return '<section class="bloque"><h2>Color de la aplicación</h2><div class="temas">' + [['oceano', 'Azul'], ['selva', 'Verde'], ['atardecer', 'Coral']].map(t =>
+      '<button type="button" class="tema tema-' + t[0] + '" data-action="tema" data-v="' + t[0] + '" aria-pressed="' + (temaActual() === t[0]) + '"><span></span>' + t[1] + '</button>').join('') + '</div></section>';
+  }
+  function formClave(extra) {
+    return '<form data-form="clave" ' + (extra || '') + ' novalidate><h2>Cambiar contraseña</h2>' +
+      campo('actual', 'Contraseña actual', 'password', 'autocomplete="current-password"') +
+      campo('nueva', 'Contraseña nueva (mínimo 6 caracteres)', 'password', 'autocomplete="new-password"') +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-sec" type="submit">Cambiar contraseña</button></form>';
+  }
+
+  /* ---------- Administrador (quien vende NotaClara) ---------- */
+  function vAdminEntrada() {
+    return '<div class="portada"><img src="icon.svg" alt="" width="72" height="72"><strong>NotaClara</strong><span>Administración</span></div><main class="entrada">' +
+      '<form data-form="admin-entrar" novalidate>' + campo('email', 'Correo', 'email', 'autocomplete="email"') + campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Entrar</button></form>' +
+      '<button class="btn btn-link" data-action="demo-admin">Entrar como administrador de prueba</button><a class="btn btn-link" href="#/">Volver</a></main>';
+  }
+  function vAdmin() {
+    const ps = S.profesores();
+    return barra('Profesores', null, '<button class="icon-btn" data-action="salir" aria-label="Cerrar sesión">' + I.out + '</button>') + '<main>' +
+      '<p class="ayuda">Aquí usted crea las cuentas de los profesores. Nadie más puede crear una.</p>' +
+      (ps.length ? '<ul class="lista">' + ps.map((p, i) => { const d = S.datosProfesor(p.id);
+        return '<li><a class="fila" href="#/admin/prof/' + p.id + '">' + avatar(p.nombre.replace(/^Prof\.?\s*/i, ''), i) + '<span class="fila-txt"><strong>' + esc(p.nombre) + '</strong><small>' + esc(p.email) + '</small><small>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</small></span>' +
+          '<span class="chip ' + (p.activo === false ? 'chip-C' : 'chip-A') + '"><b>' + (p.activo === false ? 'Suspendida' : 'Activa') + '</b></span></a></li>'; }).join('') + '</ul>'
+        : vacio('Aún no hay profesores', 'Cree la cuenta del primer profesor que le compre NotaClara.')) +
+      '<a class="btn btn-pri" href="#/admin/nuevo">' + I.plus + ' Nuevo profesor</a>' + (S.enNube ? vUso() + formClave() + '<p class="ayuda">Si acaba de entrar, puede dejar vacía la contraseña actual.</p>' : '') + '</main>';
+  }
+  function vUso() {
+    const u = S.usoHoy(); const pct = (n, t) => Math.min(100, n / t * 100); const txt = (n, t) => { const p = n / t * 100; return (p > 0 && p < 1 ? 'menos del 1' : Math.round(p)) + ' %'; };
+    const fila = (nombre, n, t) => '<div class="uso-fila"><div class="uso-cab"><span>' + nombre + '</span><b>' + n.toLocaleString('es-PE') + ' de ' + t.toLocaleString('es-PE') + ' · ' + txt(n, t) + '</b></div>' +
+      '<div class="uso-barra" role="img" aria-label="' + txt(n, t) + ' usado"><i class="' + (n / t > .8 ? 'alto' : n / t > .5 ? 'medio' : '') + '" style="width:' + Math.max(1, pct(n, t)) + '%"></i></div></div>';
+    const max = Math.max(u.guardados / u.limiteGuardados, u.lecturas / u.limiteLecturas);
+    return '<section class="bloque uso"><h2>Uso del plan gratuito (hoy)</h2>' +
+      '<p class="uso-estado ' + (max > .8 ? 'alto' : '') + '">' + (max > .8 ? 'Se está acercando al límite gratis de hoy. Conviene revisar el plan.' : 'Todo dentro del plan gratis. No se le cobra nada.') + '</p>' +
+      fila('Guardados', u.guardados, u.limiteGuardados) + fila('Lecturas', u.lecturas, u.limiteLecturas) +
+      '<p class="ayuda">' + plural(u.profesores, 'profesor', 'profesores') + ' · ' + plural(u.salones, 'curso', 'cursos') + ' · ' + plural(u.alumnos, 'alumno', 'alumnos') + '. El contador vuelve a cero cada día. Es un cálculo aproximado.</p>' +
+      '<p class="ayuda">Su proyecto no tiene tarjeta registrada: si un día se pasara del límite, la app se pausa hasta el día siguiente, pero no se cobra.</p>' +
+      '<a class="btn btn-link" target="_blank" rel="noopener" href="https://console.firebase.google.com/project/notaclara-1bca5/firestore/databases/-default-/usage">Ver el uso exacto en Firebase</a></section>';
+  }
+  function vAdminNuevo() {
+    return barra('Nuevo profesor', '/admin') + '<main><form data-form="admin-nuevo" novalidate>' +
+      campo('nombre', 'Nombre del profesor', 'text', 'placeholder="Prof. Juan Quispe"') + campo('email', 'Correo del profesor', 'email', '') +
+      '<p class="ayuda">La contraseña se crea sola. Después el profesor puede cambiarla.</p>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Crear cuenta</button></form></main>';
+  }
+  function mensajeProfesor(p) {
+    return 'Hola, ' + p.nombre + '. Ya tiene su cuenta de NotaClara.\n\nEntre a: ' + location.origin + location.pathname + '\nCorreo: ' + p.email + '\nContraseña: ' + p.clave + '\n\nPuede cambiar la contraseña en Ajustes.';
+  }
+  function vAdminProf(p) {
+    const d = S.datosProfesor(p.id); const act = p.activo !== false;
+    return barra(p.nombre, '/admin') + '<main>' +
+      '<section class="bloque"><div class="resumen"><span class="chip ' + (act ? 'chip-A' : 'chip-C') + '"><b>' + (act ? 'Activa' : 'Suspendida') + '</b></span><span>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</span></div></section>' +
+      '<section class="bloque"><h2>Acceso del profesor</h2><dl class="acceso"><div><dt>Correo</dt><dd>' + esc(p.email) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(p.clave || 'El profesor la cambió') + '</dd></div></dl>' +
+      '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeProfesor(p)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
+      '<button class="btn btn-sec" data-action="copiar-prof" data-id="' + p.id + '">' + I.copy + ' Copiar</button></div>' +
+      '<button class="btn btn-link" data-action="clave-prof" data-id="' + p.id + '">Crear una contraseña nueva</button></section>' +
+      '<button class="btn ' + (act ? 'btn-peligro' : 'btn-sec') + '" data-action="activar-prof" data-id="' + p.id + '" data-v="' + (act ? '0' : '1') + '">' + (act ? 'Suspender esta cuenta' : 'Reactivar esta cuenta') + '</button></main>';
+  }
+
+  /* ---------- Profesor ---------- */
+  function vSalones() {
+    const ss = S.salones(); const hoy = fechaLarga(S.hoy());
+    const lista = ss.length ? '<div class="cursos">' + ss.map((s, i) => {
+      const r = S.resumenSalon(s.id); const base = '#/salon/' + s.id + '/'; const tomada = !!S.asistenciaDia(s.id, S.hoy());
+      return '<article class="curso" style="--i:' + i + '"><a class="curso-cab" href="' + base + 'alumnos"><span class="avatar av-' + (i % 4) + '" aria-hidden="true">' + esc(s.nombre.trim().slice(0, 2)) + '</span>' +
+        '<span class="fila-txt"><strong>' + esc(s.nombre) + '</strong><small>' + plural(r.total, 'alumno', 'alumnos') + ' · ' + perNombre(s, s.actual || 1) + '</small></span>' + I.go + '</a>' +
+        (r.total ? '<dl class="curso-datos"><div><dd>' + num(r.prom) + '</dd><dt>Promedio</dt></div>' +
+          '<div' + (r.C ? ' class="ojo"' : '') + '><dd>' + r.C + '</dd><dt>' + 'En riesgo' + '</dt></div>' +
+          '<div' + (r.np ? ' class="ojo"' : '') + '><dd>' + r.np + '</dd><dt>Sin presentar</dt></div></dl>' +
+          '<div class="curso-acc"><a href="' + base + 'actividad-nueva">' + I.plus + '<span>Poner notas</span></a>' +
+          '<a href="' + base + 'asistencia"' + (tomada ? ' class="hecho"' : '') + '>' + (tomada ? I.ok : I.cal) + '<span>' + (tomada ? 'Asistencia lista' : 'Tomar asistencia') + '</span></a></div>'
+          : '<div class="curso-acc"><a href="' + base + 'alumnos-nuevo">' + I.plus + '<span>Agregar alumnos</span></a></div>') + '</article>';
+    }).join('') + '</div>'
+      : vacio('Cree su primer salón', 'Un salón es un grupo de alumnos en un curso, por ejemplo “3ro B · Matemática”.');
+    return barra('Mis salones', null, '<a class="icon-btn" href="#/ajustes" aria-label="Ajustes">' + I.gear + '</a>') +
+      '<main><div class="saludo-caja"><p class="saludo saludo-g">Hola, ' + esc(S.profesor().nombre) + '</p><p class="saludo">' + hoy.charAt(0).toUpperCase() + hoy.slice(1) + '</p></div>' + lista +
+      '<a class="btn btn-sec" href="#/salon-nuevo">' + I.plus + ' Nuevo curso</a></main>';
+  }
+  function vSalonNuevo() {
+    return barra('Nuevo curso', '/salones') + '<main><form data-form="salon-nuevo" novalidate>' +
+      campo('nombre', 'Nombre del curso o salón', 'text', 'placeholder="3ro B · Matemática"') +
+      '<fieldset class="tipos"><legend>¿Cómo se divide el año?</legend><div class="tipos-g">' +
+        '<label><input type="radio" name="tipoPeriodo" value="Bimestre" checked><span>4 bimestres</span></label><label><input type="radio" name="tipoPeriodo" value="Trimestre"><span>3 trimestres</span></label></div></fieldset>' +
+      '<label class="campo"><span>¿En cuál están ahora?</span><select name="actual"><option value="1">I (primero)</option><option value="2">II (segundo)</option><option value="3">III (tercero)</option><option value="4">IV (cuarto)</option></select></label>' +
+      '<h2>Alumnos <span class="chip cuenta-al">0 alumnos</span></h2>' +
+      '<label class="btn btn-sec subir">' + I.up + ' Subir lista desde Excel<input type="file" class="oculto" accept=".xlsx,.csv,.txt" data-change="excel-alumnos"></label>' +
+      '<button type="button" class="btn btn-link" data-action="plantilla">' + I.down + ' Descargar el formato de Excel para llenar</button>' +
+      '<label class="campo"><span>O escríbalos aquí, uno por línea: apellidos, nombres</span>' +
+      '<textarea name="lista" rows="8" placeholder="Pérez Quispe, Luis&#10;Rojas Vargas, Ana"></textarea></label>' +
+      '<p class="ayuda">Puede crear el curso ahora y agregar o quitar alumnos después.</p>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Crear curso</button></form></main>';
+  }
+  function buscador(placeholder) {
+    return '<label class="buscar">' + I.search + '<input type="search" data-buscar placeholder="' + placeholder + '" aria-label="' + placeholder + '" autocomplete="off"></label>';
+  }
+  function vAlumnos(salon) {
+    const als = S.alumnos(salon.id).map(a => ({ a, p: S.promedio(a.id) }));
+    if (orden === 'bajos') als.sort((x, y) => (x.p === null ? 99 : x.p) - (y.p === null ? 99 : y.p));
+    const cuerpo = als.length ? '<div class="herr"><div class="herr-fila">' + buscador('Buscar alumno') +
+      '<div class="orden" role="group" aria-label="Orden"><button data-action="orden" data-v="az" aria-pressed="' + (orden === 'az') + '">A–Z</button><button data-action="orden" data-v="bajos" aria-pressed="' + (orden === 'bajos') + '">Más bajos</button></div></div></div>' +
+      '<ul class="lista" data-filtrable>' + als.map((x, i) => {
+        const a = x.a; const np = S.noPresentadas(a.id);
+        return '<li data-nombre="' + esc(norm(a.nombre)) + '"><a class="fila" href="#/alumno/' + a.id + '">' + avatar(a.nombre, i) + '<span class="fila-txt"><strong>' + esc(a.nombre) + '</strong>' +
+          (np ? '<small class="aviso">' + plural(np, 'actividad', 'actividades') + ' sin presentar</small>' : '') + '</span>' + chip(x.p) + '</a></li>';
+      }).join('') + '</ul><p class="ayuda sin-res" hidden>Ningún alumno coincide con la búsqueda.</p>'
+      : vacio('Aún no hay alumnos', 'Agregue la lista del salón. Puede pegarla completa desde Excel o WhatsApp.');
+    const base = '/salon/' + salon.id;
+    return barra(salon.nombre, '/salones') + tabs(salon.id, 'alumnos') + '<main>' + periodos(salon) + gSalon(salon) + cuerpo +
+      (als.length ? '<section class="bloque"><h2>Herramientas</h2><div class="herrams">' +
+        herramienta(base + '/alumnos-nuevo', I.plus, 'Agregar alumnos', 'Desde Excel o escribiendo') +
+        herramienta(base + '/sorteo', I.dado, 'Sorteo y grupos', 'Elegir al azar o formar equipos') +
+        herramienta(base + '/accesos', I.print, 'Accesos para las familias', 'Usuarios y contraseñas para repartir') + '</div></section>'
+        : '<a class="btn btn-pri" href="#' + base + '/alumnos-nuevo">' + I.plus + ' Agregar alumnos</a>') + '</main>';
+  }
+  const faltan = (iso) => { const p = iso.split('-').map(Number), h = S.hoy().split('-').map(Number); const n = Math.round((new Date(p[0], p[1] - 1, p[2]) - new Date(h[0], h[1] - 1, h[2])) / 864e5); return n <= 0 ? 'Hoy' : n === 1 ? 'Mañana' : 'En ' + n + ' días'; };
+  const filaAviso = (v, borrar) => '<li class="fila">' + cat(v.tipo) + '<span class="fila-txt"><strong>' + esc(v.nombre) + '</strong><small>' + esc(v.tipo) + ' · ' + fechaLarga(v.fecha) + '</small></span><span class="pronto">' + faltan(v.fecha) + '</span>' +
+    (borrar ? '<button class="icon-btn" data-action="borrar-aviso" data-id="' + v.id + '" aria-label="Quitar aviso">' + I.x + '</button>' : '') + '</li>';
+  function vAvisos(salon) {
+    const lista = S.avisos(salon.id); const man = new Date(); man.setDate(man.getDate() + 1);
+    const iso = man.getFullYear() + '-' + String(man.getMonth() + 1).padStart(2, '0') + '-' + String(man.getDate()).padStart(2, '0');
+    return barra(salon.nombre, '/salones') + tabs(salon.id, 'avisos') + '<main><form data-form="aviso" data-salon="' + salon.id + '" novalidate>' +
+      '<fieldset class="tipos"><legend>¿Qué viene?</legend><div class="tipos-g">' + S.tiposDe(salon.id).map((c, i) =>
+        '<label><input type="radio" name="tipo" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + cat(c) + esc(c) + '</span></label>').join('') +
+        '<label><input type="radio" name="tipo" value="__otro"><span>' + cat('') + 'Otro (escribirlo)</span></label></div>' +
+        '<label class="campo campo-otro" hidden><span>¿Qué es? Por ejemplo: Proyecto, Maqueta, Lectura</span><input name="tipoOtro" type="text" maxlength="28" autocomplete="off"></label></fieldset>' +
+      '<div class="dos"><label class="campo"><span>Tema</span><input name="nombre" type="text" placeholder="Ecuaciones" maxlength="60" autocomplete="off"></label>' +
+      '<label class="campo"><span>¿Para cuándo?</span><input name="fecha" type="date" value="' + iso + '" min="' + S.hoy() + '"></label></div>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">' + I.bell + ' Avisar a las familias</button></form>' +
+      '<section class="bloque"><h2>Avisos enviados</h2>' + (lista.length ? '<ul class="lista">' + lista.map(v => filaAviso(v, true)).join('') + '</ul>' : '<p class="ayuda">Aquí verá lo que ya avisó. Las familias solo ven el tipo, el tema y la fecha.</p>') + '</section></main>';
+  }
+  // ---- sorteos: rápido, ruleta y carrera de patitos
+  const cortoAl = (n) => { const p = n.split(','); const ap = (p[0] || '').trim(); return p[1] ? p[1].trim().split(/\s+/)[0] + ' ' + ap.charAt(0) + '.' : ap; };
+  const restantes = (salonId) => { let q = bolsa[salonId]; if (!q || !q.length) q = bolsa[salonId] = S.alumnos(salonId).map(a => a.id); return q; };
+  const COLORES = ['#FACC15', '#FB7185', '#38BDF8', '#4ADE80', '#FB923C', '#2DD4BF', '#F9A8D4', '#A3E635'];
+  const PATOS = [['#FACC15', '#CA8A04'], ['#F9A8D4', '#DB2777'], ['#7DD3FC', '#0284C7'], ['#86EFAC', '#16A34A'], ['#FDBA74', '#EA580C'], ['#FFFFFF', '#94A3B8'], ['#5EEAD4', '#0D9488'], ['#FCA5A5', '#DC2626']];
+  const pato = (i) => { const c = PATOS[i % PATOS.length];
+    return '<svg class="pato" viewBox="0 0 36 30" stroke="none" aria-hidden="true"><ellipse cx="15" cy="27.5" rx="13" ry="2" fill="#0369A1" opacity=".25"/><path d="M4 17l-4-6 8 2z" fill="' + c[1] + '"/><ellipse cx="15" cy="19" rx="12.5" ry="8.5" fill="' + c[0] + '" stroke="#0f172a" stroke-width="1.2"/>' +
+      '<circle cx="25" cy="10" r="7.5" fill="' + c[0] + '" stroke="#0f172a" stroke-width="1.2"/><path d="M31 9l5 2-5 2.6z" fill="#F97316" stroke="#0f172a" stroke-width="1" stroke-linejoin="round"/><circle cx="27" cy="8.4" r="1.5" fill="#0f172a"/><circle cx="27.5" cy="7.9" r=".5" fill="#fff"/>' +
+      '<path d="M8.5 18.5c3 4 9 4 12 0" fill="' + c[1] + '" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/></svg>'; };
+  function ruedaSvg(nombres) {
+    const n = nombres.length; const paso = 360 / n; const fs = n <= 10 ? 9.5 : n <= 18 ? 7 : n <= 28 ? 5.4 : 4.4;
+    const pt = (g, r) => { const a = (g - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(2) + ' ' + (r * Math.sin(a)).toFixed(2); };
+    const rueda = '<svg class="rueda" viewBox="-100 -100 200 200" aria-hidden="true">' + nombres.map((nom, i) => {
+      let c = COLORES[i % COLORES.length]; if (i === n - 1 && n > 1 && c === COLORES[0]) c = COLORES[4];
+      const forma = n === 1 ? '<circle r="88" fill="' + c + '"/>' : '<path d="M0 0L' + pt(i * paso, 88) + 'A88 88 0 0 1 ' + pt((i + 1) * paso, 88) + 'Z" fill="' + c + '" stroke="#0f172a" stroke-width=".8"/>';
+      return forma + '<text transform="rotate(' + ((i + .5) * paso - 90) + ')" x="82" y="' + (fs * .35) + '" text-anchor="end" stroke="none" font-size="' + fs + '" font-weight="800" fill="#0f172a">' + esc(nom.length > 15 ? nom.slice(0, 14) + '…' : nom) + '</text>';
+    }).join('') + '</svg>';
+    const focos = Array.from({ length: 20 }, (_, i) => '<circle class="foco' + (i % 2 ? ' par' : '') + '" cx="' + pt(i * 18, 94).replace(' ', '" cy="') + '" r="2.6" fill="' + (i % 2 ? '#FDE047' : '#fff') + '" stroke="none"/>').join('');
+    return rueda + '<svg class="aro" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="94" fill="none" stroke="#0f172a" stroke-width="11"/>' + focos +
+      '<circle r="13" fill="#0f172a" stroke="none"/><circle r="8" fill="#FACC15" stroke="none"/><path d="M-9 -103h18l-9 22z" fill="#E11D48" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+  }
+  function confeti(sobre) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !sobre) return;
+    const caja = document.createElement('div'); caja.className = 'confeti'; caja.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 28; i++) { const p = document.createElement('i'); const ang = Math.random() * Math.PI * 2; const d = 70 + Math.random() * 130;
+      p.style.cssText = 'background:' + COLORES[i % COLORES.length] + ';--x:' + (Math.cos(ang) * d).toFixed(0) + 'px;--y:' + (Math.sin(ang) * d * .7 - 30).toFixed(0) + 'px;--r:' + (Math.random() * 720 - 360).toFixed(0) + 'deg;animation-delay:' + (Math.random() * 120).toFixed(0) + 'ms'; caja.appendChild(p); }
+    sobre.appendChild(caja); setTimeout(() => caja.remove(), 1700);
+  }
+  function escena(salonId) {
+    const total = S.alumnos(salonId).length; if (!total) return '<p class="ayuda">Este salón todavía no tiene alumnos.</p>';
+    const q = restantes(salonId); const nombres = q.map(id => cortoAl(S.alumno(id).nombre));
+    const queda = '<small class="sorteo-queda">' + (q.length === total ? 'No se repite hasta que salgan todos.' : 'Faltan salir ' + q.length + ' de ' + total) + '</small>';
+    const res = '<div class="sorteo" aria-live="polite"><p class="sorteo-nom">' + (modoSorteo === 'rapido' ? '¿A quién le toca?' : modoSorteo === 'ruleta' ? 'Gire la ruleta' : '¿Qué patito llega primero?') + '</p>' + queda + '</div>';
+    if (modoSorteo === 'ruleta') return res + '<div class="ruleta">' + ruedaSvg(nombres) + '</div>' +
+      '<button class="btn btn-pri" data-action="girar" data-id="' + salonId + '">' + I.dado + ' Girar</button>';
+    if (modoSorteo === 'patos') return res + '<button class="btn btn-pri" data-action="carrera" data-id="' + salonId + '">' + I.dado + ' ¡Largada!</button>' +
+      '<div class="rio">' + nombres.map((nom, i) => '<div class="carril" data-al="' + q[i] + '"><span class="carril-nom">' + esc(nom) + '</span><span class="pista"><span class="nada">' + pato(i) + '</span></span></div>').join('') + '</div>';
+    return res + '<button class="btn btn-pri" data-action="sortear" data-id="' + salonId + '">' + I.dado + ' Elegir alumno</button>';
+  }
+  /* Sonidos del sorteo: se fabrican con el propio navegador (sin archivos), y se pueden apagar */
+  const Sonido = (() => {
+    let ctx = null; let activo = localStorage.getItem('notaclara.sonido') !== 'no';
+    const nota = (frec, ini, dur, tipo, vol) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain(); const t = ctx.currentTime + ini;
+      o.type = tipo || 'triangle'; o.frequency.setValueAtTime(frec, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .22, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + .03);
+    };
+    const listo = () => {
+      if (!activo) return false; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+      try { if (!ctx) ctx = new AC(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) { return false; }
+      return true;
+    };
+    return {
+      get activo() { return activo; },
+      cambiar() { activo = !activo; localStorage.setItem('notaclara.sonido', activo ? 'si' : 'no'); if (activo && listo()) nota(880, 0, .12); return activo; },
+      preparar() { listo(); }, // se llama dentro del toque para que el iPhone permita sonar después
+      tic() { if (listo()) nota(1250, 0, .045, 'square', .07); },
+      chapoteo() { if (listo()) nota(420 + Math.random() * 260, 0, .09, 'sine', .1); },
+      salida() { if (listo()) { nota(523, 0, .1); nota(659, .1, .1); nota(784, .2, .16); } },
+      gana() { if (listo()) { [523, 659, 784, 1047].forEach((f, i) => nota(f, i * .11, .22)); nota(1319, .46, .5, 'triangle', .26); nota(1047, .46, .5, 'sine', .14); } }
+    };
+  })();
+  const botonSonido = () => '<button type="button" class="btn-sonido" data-action="sonido" aria-pressed="' + Sonido.activo + '">' + (Sonido.activo ? I.bell + '<span>Sonido activado</span>' : I.x + '<span>Sonido apagado</span>') + '</button>';
+  function anunciar(salonId, alumnoId) {
+    const q = bolsa[salonId] || []; const i = q.indexOf(alumnoId); if (i >= 0) q.splice(i, 1);
+    const a = S.alumno(alumnoId); const total = S.alumnos(salonId).length;
+    const nom = document.querySelector('.sorteo-nom'); if (!nom) return;
+    nom.textContent = a.nombre; nom.classList.remove('sale'); void nom.offsetWidth; nom.classList.add('sale');
+    document.querySelector('.sorteo-queda').textContent = q.length ? 'Faltan salir ' + q.length + ' de ' + total : 'Ya salieron todos. El siguiente empieza otra ronda.';
+    document.querySelector('.sorteo').classList.add('gano'); confeti(document.querySelector('.sorteo')); Sonido.gana();
+  }
+  function escenaGrupos(salonId) {
+    return '<p class="ayuda">¿De cuántos alumnos cada grupo?</p><div class="periodos">' + [2, 3, 4, 5, 6].map(n =>
+      '<button type="button" data-action="grupos" data-id="' + salonId + '" data-n="' + n + '" aria-pressed="false">' + n + '</button>').join('') + '</div><div class="grupos" aria-live="polite"></div>';
+  }
+  function sorteoCuerpo(salonId) {
+    return modoSorteo === 'grupos' ? '<div class="bloque-grupos">' + escenaGrupos(salonId) + '</div>'
+      : '<div class="escena">' + escena(salonId) + '</div><button class="btn btn-link" data-action="sorteo-reiniciar" data-id="' + salonId + '">Empezar de nuevo con todos</button>';
+  }
+  function vSorteo(salon) {
+    const modos = [['rapido', 'Rápido'], ['ruleta', 'Ruleta'], ['patos', 'Patitos'], ['grupos', 'Grupos']];
+    return barra('Sorteo y grupos', '/salon/' + salon.id + '/alumnos') + '<main>' +
+      '<section class="bloque"><div class="periodos" role="group" aria-label="Qué quiere hacer">' + modos.map(m =>
+        '<button type="button" data-action="modo-sorteo" data-id="' + salon.id + '" data-v="' + m[0] + '" aria-pressed="' + (modoSorteo === m[0]) + '">' + m[1] + '</button>').join('') + '</div>' +
+        '<div class="sorteo-cuerpo">' + sorteoCuerpo(salon.id) + '</div>' + botonSonido() + '</section></main>';
+  }
+  function vAlumnosNuevo(salon) {
+    return barra('Agregar alumnos', '/salon/' + salon.id + '/alumnos') + '<main><form data-form="alumnos-nuevo" data-salon="' + salon.id + '" novalidate>' +
+      '<label class="btn btn-sec subir">' + I.up + ' Subir lista desde Excel<input type="file" class="oculto" accept=".xlsx,.csv,.txt" data-change="excel-alumnos"></label>' +
+      '<button type="button" class="btn btn-link" data-action="plantilla">' + I.down + ' Descargar el formato de Excel para llenar</button>' +
+      '<p class="ayuda">Sirve cualquier Excel con los nombres en una columna, o apellidos y nombres en columnas separadas. También puede escribirlos o pegarlos aquí:</p>' +
+      '<label class="campo"><span>Un alumno por línea: apellidos, nombres</span>' +
+      '<textarea name="lista" rows="9" placeholder="Pérez Quispe, Luis&#10;Rojas Vargas, Ana" required></textarea></label>' +
+      '<p class="ayuda">A cada alumno se le crea un usuario y una contraseña para su familia.</p>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar alumnos</button></form></main>';
+  }
+  function mensajeAcceso(a) {
+    const url = location.origin + location.pathname;
+    return 'Buen día. Soy ' + S.profesor().nombre + '. Desde ahora puede ver las notas y la asistencia de ' + nombreCorto(a.nombre) +
+      ' en NotaClara.\n\nEntre a: ' + url + '\nUsuario: ' + a.usuario + '\nContraseña: ' + a.clave;
+  }
+  function vAlumno(a) {
+    const salon = S.salon(a.salonId);
+    return barra(a.nombre, '/salon/' + salon.id + '/alumnos') + '<main>' + periodos(salon) +
+      '<section class="bloque"><div class="resumen">' + chip(S.promedio(a.id)) + '<span>' + esc(salon.nombre) + '</span></div>' +
+        '<p class="visto ' + (a.vistoAt ? 'si' : 'no') + '">' + (a.vistoAt ? I.ok + '<span>La familia revisó las notas ' + cuando(a.vistoAt) + '</span>' : I.alert + '<span>La familia todavía no ha entrado</span>') + '</p></section>' +
+      '<a class="btn btn-sec" href="#/alumno/' + a.id + '/informe">' + I.print + ' Informe para la familia</a>' +
+      estadisticas(a) +
+      '<section class="bloque"><h2>Notas</h2>' + notasPorCategoria(a) + '</section>' +
+      '<section class="bloque"><h2>Acceso de la familia</h2>' +
+        '<dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(a.usuario) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(a.clave) + '</dd></div></dl>' +
+        '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeAcceso(a)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
+        '<button class="btn btn-sec" data-action="copiar-acceso" data-id="' + a.id + '">' + I.copy + ' Copiar</button></div>' +
+        '<button class="btn btn-link" data-action="nueva-clave" data-id="' + a.id + '">Cambiar la contraseña</button></section>' +
+      '<button class="btn btn-peligro" data-action="borrar-alumno" data-id="' + a.id + '">Retirar alumno del salón</button></main>';
+  }
+  function vAccesos(salon) {
+    const als = S.alumnos(salon.id); const url = location.origin + location.pathname;
+    return barra('Accesos para las familias', '/salon/' + salon.id + '/alumnos') + '<main class="accesos">' +
+      '<p class="ayuda no-print">Imprima esta hoja, recorte y entregue un papel a cada familia.</p>' +
+      '<button class="btn btn-pri no-print" data-action="imprimir">' + I.print + ' Imprimir</button>' +
+      '<div class="tiras">' + als.map(a => '<div class="tira"><strong>' + esc(a.nombre) + '</strong><span>' + esc(salon.nombre) + ' · NotaClara</span>' +
+        '<span>Entre a: ' + esc(url) + '</span><span>Usuario: <b>' + esc(a.usuario) + '</b></span><span>Contraseña: <b>' + esc(a.clave) + '</b></span></div>').join('') + '</div></main>';
+  }
+  // Promedio de un alumno en una lista de actividades ("No presentó" cuenta 0)
+  function promDe(acts, alumnoId) {
+    let suma = 0, n = 0;
+    acts.forEach(act => { const x = S.nota(act.id, alumnoId); if (x && (x.np || x.valor !== null)) { suma += x.np ? 0 : x.valor; n++; } });
+    return n ? Math.round(suma / n * 10) / 10 : null;
+  }
+  const celda = (act, alumnoId) => { const n = S.nota(act.id, alumnoId); return !n ? '' : n.np ? 'NP' : n.valor === null ? '' : n.valor; };
+  function vRegistro(salon) {
+    const per = S.periodo(salon.id); const acts = S.actividades(salon.id).slice().reverse(); const als = S.alumnos(salon.id); const prof = S.profesor(salon.profesorId);
+    const tabla = '<div class="reg-scroll"><table class="reg"><thead>' +
+      '<tr><th class="reg-n" rowspan="3">N°</th><th class="reg-nom">Fecha</th>' + acts.map(a => '<th>' + fecha(a.fecha) + '</th>').join('') + '<th rowspan="3">Prom.</th><th rowspan="3">Letra</th></tr>' +
+      '<tr><th class="reg-nom">Tipo</th>' + acts.map(a => '<th class="reg-tipo">' + esc(a.tipo) + '</th>').join('') + '</tr>' +
+      '<tr><th class="reg-nom">Apellidos y nombres <span>/ Tema</span></th>' + acts.map(a => '<th class="reg-tema">' + esc(a.nombre) + '</th>').join('') + '</tr></thead><tbody>' +
+      als.map((a, i) => { const p = promDe(acts, a.id);
+        return '<tr><td class="reg-n">' + (i + 1) + '</td><td class="reg-nom">' + esc(a.nombre) + '</td>' + acts.map(act => { const v = celda(act, a.id); return '<td' + (v === 'NP' || (typeof v === 'number' && v < 11) ? ' class="baja"' : '') + '>' + v + '</td>'; }).join('') +
+          '<td class="reg-p' + (p !== null && p < 11 ? ' baja' : '') + '">' + (p === null ? '' : String(p).replace('.', ',')) + '</td><td class="reg-p">' + (S.letra(p) || '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    return barra('Registro auxiliar', '/salon/' + salon.id + '/notas') + '<main class="hoja">' +
+      '<div class="no-print">' + periodos(salon) + '</div>' +
+      '<div class="fila-btns no-print"><button class="btn btn-pri" data-action="imprimir">' + I.print + ' Imprimir</button>' +
+        '<button class="btn btn-sec" data-action="excel" data-id="' + salon.id + '">' + I.down + ' Excel</button></div>' +
+      '<header class="hoja-cab"><h1>Registro auxiliar de evaluación</h1><p><b>' + esc(salon.nombre) + '</b> · ' + perNombre(salon, per) + (prof ? ' · ' + esc(prof.nombre) : '') + '</p></header>' +
+      (acts.length ? tabla + '<p class="hoja-pie">NP = no presentó (cuenta como 0). ' + plural(als.length, 'alumno', 'alumnos') + ' · ' + plural(acts.length, 'actividad', 'actividades') + '.</p>' +
+        '<p class="firma"><span>Firma del docente</span></p>'
+        : vacio('Sin notas en este periodo', 'Cuando registre actividades en el ' + perNombre(salon, per) + ' aparecerán aquí.')) + '</main>';
+  }
+  function datosInforme(a) {
+    const salon = S.salon(a.salonId); const acts = S.actividades(salon.id).slice().reverse(); const as = S.asistenciaAlumno(a.id);
+    const filas = acts.map(act => ({ act, v: celda(act, a.id) })).filter(x => x.v !== '');
+    return { salon, per: S.periodo(salon.id), as, filas, np: filas.filter(x => x.v === 'NP').length, prof: S.profesor(salon.profesorId) };
+  }
+  function mensajeInforme(a) {
+    const d = datosInforme(a);
+    return 'Informe de ' + a.nombre + '\n' + d.salon.nombre + ' · ' + perNombre(d.salon, d.per) + '\n\n' +
+      'Actividades presentadas: ' + (d.filas.length - d.np) + '\nSin presentar: ' + d.np + '\nFaltas: ' + d.as.F + ' · Tardanzas: ' + d.as.T + '\n\nNotas:\n' +
+      d.filas.map(x => '• ' + fecha(x.act.fecha) + ' · ' + x.act.tipo + ' · ' + x.act.nombre + ': ' + (x.v === 'NP' ? 'No presentó' : x.v)).join('\n') +
+      '\n\n' + (d.prof ? d.prof.nombre + ' · ' : '') + 'NotaClara';
+  }
+  function vInforme(a) {
+    const d = datosInforme(a);
+    return barra('Informe del alumno', '/alumno/' + a.id) + '<main class="hoja">' +
+      '<div class="no-print">' + periodos(d.salon) + '</div>' +
+      '<div class="fila-btns no-print"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeInforme(a)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
+        '<button class="btn btn-sec" data-action="imprimir">' + I.print + ' Imprimir o PDF</button></div>' +
+      '<header class="hoja-cab"><h1>' + esc(a.nombre) + '</h1><p><b>' + esc(d.salon.nombre) + '</b> · ' + perNombre(d.salon, d.per) + (d.prof ? ' · ' + esc(d.prof.nombre) : '') + '</p></header>' +
+      '<div class="inf-res"><div><b>' + (d.filas.length - d.np) + '</b><span>Presentadas</span></div><div' + (d.np ? ' class="baja"' : '') + '><b>' + d.np + '</b><span>Sin presentar</span></div>' +
+        '<div' + (d.as.F ? ' class="baja"' : '') + '><b>' + d.as.F + '</b><span>Faltas</span></div><div><b>' + d.as.T + '</b><span>Tardanzas</span></div></div>' +
+      (d.filas.length ? '<div class="reg-scroll"><table class="reg inf"><thead><tr><th>Fecha</th><th>Tipo</th><th class="reg-nom">Tema</th><th>Nota</th></tr></thead><tbody>' +
+        d.filas.map(x => '<tr><td>' + fecha(x.act.fecha) + '</td><td>' + esc(x.act.tipo) + '</td><td class="reg-nom">' + esc(x.act.nombre) + '</td><td class="reg-p' + (x.v === 'NP' || x.v < 11 ? ' baja' : '') + '">' + (x.v === 'NP' ? 'No presentó' : x.v) + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="ayuda">Todavía no tiene notas en este periodo.</p>') +
+      '<p class="firma"><span>Firma del docente</span><span>Firma del padre o madre</span></p></main>';
+  }
+  function vNotas(salon) {
+    const acts = S.actividades(salon.id); const als = S.alumnos(salon.id);
+    const cuerpo = acts.length ? '<ul class="lista">' + acts.map(act => {
+      let puestas = 0, np = 0, suma = 0, con = 0;
+      als.forEach(a => { const n = S.nota(act.id, a.id); if (n && n.np) { np++; puestas++; } else if (n && n.valor !== null) { puestas++; suma += n.valor; con++; } });
+      return '<li><a class="fila" href="#/actividad/' + act.id + '">' + cat(act.tipo) + '<span class="fila-txt"><strong>' + esc(act.nombre) + '</strong><small>' + esc(act.tipo) + ' · ' + fecha(act.fecha) + ' · ' + puestas + ' de ' + als.length + ' con nota' +
+        '</small>' + (np ? '<small class="aviso">' + np + ' no ' + (np === 1 ? 'presentó' : 'presentaron') + '</small>' : '') + '</span>' + (con ? chip(suma / con) : '') + '</a></li>';
+    }).join('') + '</ul>'
+      : vacio('Aún no hay actividades', 'Elija el tipo, escriba el tema y ponga las notas. Las familias reciben el aviso al guardar.');
+    return barra(salon.nombre, '/salones') + tabs(salon.id, 'notas') + '<main>' + periodos(salon) +
+      cuerpo +
+      (acts.length ? '<button class="btn btn-sec" data-action="excel" data-id="' + salon.id + '">' + I.down + ' Descargar todo en Excel</button>' +
+        '<a class="btn btn-sec" href="#/salon/' + salon.id + '/registro">' + I.print + ' Registro auxiliar para imprimir</a>' : '') + '</main>';
+  }
+  function vActividad(salon, act) {
+    const als = S.alumnos(salon.id); const tipo = act ? act.tipo : S.CATEGORIAS[0];
+    const filas = als.map(a => {
+      const n = (act && S.nota(act.id, a.id)) || { valor: null, np: false };
+      return '<li class="fila fila-nota" data-alumno="' + a.id + '" data-nombre="' + esc(norm(a.nombre)) + '"><label class="fila-txt" for="n-' + a.id + '"><strong>' + esc(a.nombre) + '</strong></label>' +
+        '<input id="n-' + a.id + '" class="in-nota" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Nota de ' + esc(a.nombre) + '" value="' + (n.valor === null ? '' : n.valor) + '"' + (n.np ? ' disabled' : '') + '>' +
+        '<label class="np"><input type="checkbox"' + (n.np ? ' checked' : '') + '><span class="np-largo">No presentó</span><span class="np-corto" aria-hidden="true">NP</span></label></li>';
+    }).join('');
+    return barra(act ? 'Editar notas' : 'Poner notas', '/salon/' + salon.id + '/notas') + '<main class="con-pie">' +
+      '<form data-form="notas" data-salon="' + salon.id + '"' + (act ? ' data-act="' + act.id + '"' : '') + ' novalidate>' +
+      '<p class="per-actual"><span class="chip">' + perNombre(salon, act ? (act.periodo || 1) : S.periodo(salon.id)) + '</span></p>' +
+      '<fieldset class="tipos"><legend>¿Qué va a calificar?</legend><div class="tipos-g">' + S.tiposDe(salon.id).map(c =>
+        '<label><input type="radio" name="tipo" value="' + esc(c) + '"' + (c === tipo ? ' checked' : '') + '><span>' + cat(c) + esc(c) + '</span></label>').join('') +
+        '<label><input type="radio" name="tipo" value="__otro"><span>' + cat('') + 'Otro (escribirlo)</span></label></div>' +
+        '<label class="campo campo-otro" hidden><span>¿Qué es? Por ejemplo: Proyecto, Maqueta, Lectura</span><input name="tipoOtro" type="text" maxlength="28" autocomplete="off"></label></fieldset>' +
+      '<div class="dos">' + campo('nombre', 'Tema', 'text', 'placeholder="Porcentajes" autocomplete="off"', act ? act.nombre : '') + campo('fecha', 'Fecha', 'date', 'max="' + S.hoy() + '"', act ? act.fecha : S.hoy()) + '</div>' +
+      (als.length ? '<div class="herr herr-notas"><div class="herr-fila">' + buscador('Buscar alumno') +
+          '<button type="button" class="btn-mic" data-action="dictar" aria-pressed="false">' + I.mic + '<span>Dictar</span></button></div>' +
+          '<div class="relleno"><p class="cuenta" aria-live="polite"></p>' +
+            '<span class="relleno-caja"><input type="text" class="in-relleno" data-relleno inputmode="numeric" maxlength="2" autocomplete="off" placeholder="15" aria-label="Nota para los que faltan">' +
+            '<button type="button" class="btn-relleno" data-action="rellenar">Poner a los que faltan</button></span></div>' +
+          '<div class="dictado" hidden><p class="dict-estado"></p><p class="dict-oido"></p>' +
+          '<label class="campo"><span>O escríbalo de corrido y pulse Enter</span><input type="text" data-rapido placeholder="Pérez 15, Rojas 18, Soto no presentó" autocomplete="off"></label><ul class="dict-log"></ul></div></div>' +
+        '<ul class="lista" data-filtrable>' + filas + '</ul><p class="ayuda sin-res" hidden>Ningún alumno coincide con la búsqueda.</p>' +
+        '<p class="error" role="alert" hidden></p>' +
+        '<div class="pie"><button class="btn btn-pri" type="submit">Guardar y avisar a las familias</button></div>'
+        : vacio('Este salón no tiene alumnos', 'Agregue alumnos antes de poner notas.')) + '</form>' +
+      (act ? '<button class="btn btn-peligro" data-action="borrar-actividad" data-id="' + act.id + '">Eliminar esta actividad</button>' : '') + '</main>';
+  }
+  function vAsistencia(salon, dia) {
+    dia = dia || S.hoy(); const als = S.alumnos(salon.id); const reg = S.asistenciaDia(salon.id, dia);
+    const filas = als.map(a => {
+      const e = (reg && reg[a.id]) || 'P';
+      return '<li class="fila fila-asis" data-nombre="' + esc(norm(a.nombre)) + '"><span class="fila-txt"><strong>' + esc(a.nombre) + '</strong></span>' +
+        '<span class="opc" role="radiogroup" aria-label="Asistencia de ' + esc(a.nombre) + '">' + Object.keys(ESTADOS).map(k =>
+          '<label class="opc-' + k + '"><input type="radio" name="as-' + a.id + '" value="' + k + '"' + (k === e ? ' checked' : '') + '><span title="' + ESTADOS[k] + '">' + (k === 'J' ? 'Justif.' : ESTADOS[k]) + '</span></label>').join('') + '</span></li>';
+    }).join('');
+    return barra(salon.nombre, '/salones') + tabs(salon.id, 'asistencia') + '<main class="con-pie">' +
+      '<label class="campo campo-fecha"><span>Día</span><input type="date" data-change="dia-asistencia" data-salon="' + salon.id + '" value="' + dia + '" max="' + S.hoy() + '"></label>' +
+      (als.length ? '<p class="ayuda">' + (reg ? 'Asistencia ya guardada. Puede corregirla.' : 'Todos empiezan como presentes. Marque solo a quien faltó o llegó tarde.') + '</p>' +
+        '<div class="herr"><div class="herr-fila">' + buscador('Buscar alumno') + '</div></div>' +
+        '<form data-form="asistencia" data-salon="' + salon.id + '" data-dia="' + dia + '"><ul class="lista" data-filtrable>' + filas + '</ul><p class="ayuda sin-res" hidden>Ningún alumno coincide con la búsqueda.</p>' +
+        '<div class="pie"><button class="btn btn-pri" type="submit">Guardar asistencia</button></div></form>'
+        : vacio('Este salón no tiene alumnos', 'Agregue alumnos para tomar asistencia.')) + '</main>';
+  }
+  function vAjustes() {
+    const e = S.escala;
+    return barra('Ajustes', '/salones') + '<main><form data-form="ajustes" novalidate><h2>Mis datos</h2>' +
+      campo('nombre', 'Su nombre', 'text', '', S.profesor().nombre) +
+      '<fieldset class="escala"><legend>Promedio en letras</legend><p class="ayuda">Nota mínima para cada letra. Lo demás es C.</p>' +
+      ['AD', 'A', 'B'].map(l => '<label><span class="chip chip-' + l + '"><b>' + l + '</b></span> desde <input name="' + l + '" type="number" min="1" max="20" value="' + e[l] + '"></label>').join('') + '</fieldset>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar cambios</button></form>' +
+      temas() + formClave() +
+      '<section class="bloque"><h2>Copia de seguridad</h2><p class="ayuda">Guarde un archivo con todos sus cursos, alumnos, notas y asistencia. Si cambia de celular o se borran los datos, lo restaura desde ese archivo.</p>' +
+        '<div class="fila-btns"><button type="button" class="btn btn-pri" data-action="copia-guardar">' + I.down + ' Guardar copia</button>' +
+        '<label class="btn btn-sec subir">' + I.up + ' Restaurar una copia<input type="file" class="oculto" accept=".json,application/json" data-change="copia-restaurar"></label></div></section>' +
+      '<button class="btn btn-sec" data-action="salir">' + I.out + ' Cerrar sesión</button></main>';
+  }
+
+  /* ---------- Familia ---------- */
+  function vHijo(a) {
+    const salon = S.salon(a.salonId); const prof = S.profesor(salon.profesorId);
+    const as = S.asistenciaAlumno(a.id); const nom = nombreCorto(a.nombre); const hijos = S.sesion.hijos;
+    const notas = S.actividades(a.salonId).map(act => ({ act, n: S.nota(act.id, a.id) })).filter(x => x.n && (x.n.np || x.n.valor !== null));
+    const np = notas.filter(x => x.n.np).length; const si = notas.length - np;
+    const nuevas = S.novedades(a.id).filter(n => !n.leida); const idsNuevas = new Set(nuevas.map(n => n.actId));
+    const fila = (x, conAviso) => '<li class="fila">' + cat(x.act.tipo) + '<span class="fila-txt"><strong>' + esc(x.act.nombre) + '</strong><small>' + esc(x.act.tipo) + ' · ' + fecha(x.act.fecha) + '</small></span>' +
+      (conAviso === true && idsNuevas.has(x.act.id) ? '<span class="nueva">Nuevo</span>' : '') + notaTag(x.n) + '</li>';
+    const meses = []; notas.forEach(x => { const k = x.act.fecha.slice(0, 7); let m = meses.find(y => y.k === k); if (!m) meses.push(m = { k, items: [] }); m.items.push(x); });
+    const esteMes = S.hoy().slice(0, 7);
+    const porMes = meses.map(m => { const sinP = m.items.filter(x => x.n.np).length;
+      return '<details class="mes"' + (m.k === esteMes ? ' open' : '') + '><summary><span class="fila-txt"><strong>' + MESES_L[Number(m.k.slice(5)) - 1] + (m.k.slice(0, 4) !== esteMes.slice(0, 4) ? ' ' + m.k.slice(0, 4) : '') + '</strong>' +
+        '<small' + (sinP ? ' class="aviso"' : '') + '>' + plural(m.items.length, 'nota', 'notas') + (sinP ? ' · ' + sinP + ' sin presentar' : '') + '</small></span>' + I.go + '</summary>' +
+        '<ul class="lista">' + m.items.map(x => fila(x)).join('') + '</ul></details>'; }).join('');
+    const frase = !notas.length ? 'Todavía no hay notas registradas.' : np ? nom + ' tiene ' + plural(np, 'actividad', 'actividades') + ' sin presentar.' : nom + ' presentó todas sus actividades.';
+    const selector = hijos.length > 1 ? '<nav class="tabs" aria-label="Sus hijos">' + hijos.map(id => { const h = S.alumno(id); return h ? '<a href="#/hijo/' + id + '"' + (id === a.id ? ' aria-current="page"' : '') + '>' + esc(nombreCorto(h.nombre)) + '</a>' : ''; }).join('') + '</nav>' : '';
+    return (nuevas.length ? '<div class="noti" role="status"><span class="noti-ico">' + I.bell + '</span><span class="fila-txt"><strong>' + (nuevas.length === 1 ? 'Hay una novedad' : 'Hay ' + nuevas.length + ' novedades') + '</strong><small>' + esc(nuevas[0].texto) + '</small></span><button class="icon-btn" data-action="cerrar-noti" aria-label="Cerrar aviso">' + I.x + '</button></div>' : '') +
+      barra('NotaClara', null, '<a class="icon-btn" href="#/cuenta/' + a.id + '" aria-label="Mi cuenta">' + I.user + '</a>') + selector + '<main>' + periodos(salon, true) +
+      '<section class="hola ' + (np ? 'hola-mal' : '') + '"><p class="hola-sub">' + esc(salon.nombre) + ' · ' + esc(prof ? prof.nombre : '') + '</p><h2>' + esc(a.nombre) + '</h2><p class="hola-frase">' + esc(frase) + '</p>' +
+        '<dl class="hola-datos"><div><dd data-cuenta="' + si + '">' + si + '</dd><dt>Presentadas</dt></div><div class="' + (np ? 'ojo' : '') + '"><dd data-cuenta="' + np + '">' + np + '</dd><dt>Sin presentar</dt></div><div class="' + (as.F ? 'ojo' : '') + '"><dd data-cuenta="' + as.F + '">' + as.F + '</dd><dt>Faltas</dt></div></dl></section>' +
+      (S.avisos(salon.id).length ? '<section class="bloque"><h2>Lo que viene</h2><ul class="lista">' + S.avisos(salon.id).map(v => filaAviso(v)).join('') + '</ul></section>' : '') +
+      '<section class="bloque"><h2>Últimas 3 notas agregadas</h2>' + (notas.length ? '<ul class="lista">' + notas.slice(0, 3).map(x => fila(x, true)).join('') + '</ul>' : '<p class="ayuda">Cuando el profesor suba una nota, aparecerá aquí.</p>') + '</section>' +
+      asistenciaBloque(a) +
+      '<section class="bloque"><h2>Notas</h2>' + (notas.length ? porMes : '<p class="ayuda">Todavía no hay notas.</p>') + '</section></main>';
+  }
+  function vCuenta(a) {
+    return barra('Mi cuenta', '/hijo/' + a.id) + '<main><section class="bloque"><h2>' + esc(a.nombre) + '</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(a.usuario) + '</dd></div></dl></section>' +
+      temas() + formClave('data-alumno="' + a.id + '"') +
+      '<a class="btn btn-sec" href="#/hijo-agregar">' + I.plus + ' Tengo otro hijo en NotaClara</a>' +
+      '<button class="btn btn-sec" data-action="salir">' + I.out + ' Cerrar sesión</button></main>';
+  }
+  function vHijoAgregar() {
+    return barra('Agregar otro hijo', '/') + '<main><form data-form="hijo-agregar" novalidate>' +
+      '<p class="ayuda">Escriba el usuario y la contraseña que le dieron para su otro hijo.</p>' +
+      campo('usuario', 'Usuario', 'text', 'autocapitalize="none"') + campo('clave', 'Contraseña', 'text', 'autocapitalize="none"') +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Agregar</button></form></main>';
+  }
+
+  /* ---------- Rutas ---------- */
+  function render() {
+    pararDictado();
+    const r = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
+    if (r[0] === 'simular') { r[1] === 'salir' ? S.salirSimulacion() : S.simulando && r[1] ? S.simularRol(r[1]) : S.simular(r[1]); return ir(r[1] === 'salir' || r[1] === 'familia' ? '/' : '/salones'); }
+    let cinta = document.getElementById('cinta-sim');
+    if (S.simulando && !cinta) { cinta = document.createElement('div'); cinta.id = 'cinta-sim'; cinta.className = 'cinta-sim'; document.body.appendChild(cinta); }
+    if (cinta) { cinta.hidden = !S.simulando; cinta.innerHTML = S.simulando ? '<span>Simulación: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a>' : ''; }
+    const ses = S.sesion; let html, despues;
+    if (!ses) {
+      html = r[0] === 'admin' ? vAdminEntrada() : vEntrada(r[1]);
+    } else if (ses.rol === 'admin') {
+      html = r[1] === 'nuevo' ? vAdminNuevo() : r[1] === 'prof' && r[2] && S.profesor(r[2]) ? vAdminProf(S.profesor(r[2])) : vAdmin();
+    } else if (ses.rol === 'profesor') {
+      const salon = r[0] === 'salon' ? S.salon(r[1]) : null;
+      const act = r[0] === 'actividad' ? S.actividad(r[1]) : null;
+      if (salon && salon.profesorId === ses.id) {
+        html = r[2] === 'notas' ? vNotas(salon) : r[2] === 'asistencia' ? vAsistencia(salon, r[3])
+          : r[2] === 'alumnos-nuevo' ? vAlumnosNuevo(salon) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
+          : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'sorteo' ? vSorteo(salon) : vAlumnos(salon);
+      } else if (r[0] === 'salon-nuevo') html = vSalonNuevo();
+      else if (r[0] === 'ajustes') html = vAjustes();
+      else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
+      else if (act && S.salon(act.salonId).profesorId === ses.id) html = vActividad(S.salon(act.salonId), act);
+      else html = vSalones();
+    } else {
+      ses.hijos = ses.hijos.filter(id => S.alumno(id));
+      if (!ses.hijos.length) { S.salir(); return render(); }
+      if (r[0] === 'hijo-agregar') html = vHijoAgregar();
+      else if (r[0] === 'cuenta' && ses.hijos.includes(r[1])) html = vCuenta(S.alumno(r[1]));
+      else {
+        const id = r[0] === 'hijo' && ses.hijos.includes(r[1]) ? r[1] : ses.hijos[0];
+        html = vHijo(S.alumno(id)); despues = () => S.marcarVisto(id);
+      }
+    }
+    const pintar = () => { app.innerHTML = html; window.scrollTo(0, 0); animar(); contar(); if (despues) despues(); };
+    if (document.startViewTransition && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { const vt = document.startViewTransition(pintar); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } else pintar();
+  }
+  function animar() {
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fin = () => {
+      app.querySelectorAll('[data-arco]').forEach(c => { c.style.strokeDashoffset = 100 - Number(c.dataset.arco); });
+      app.querySelectorAll('[data-ancho]').forEach(c => { c.style.transform = 'translateX(' + (Number(c.dataset.ancho) - 100) + '%)'; });
+      app.querySelectorAll('.l-alumno').forEach(c => { c.style.strokeDashoffset = 0; });
+    };
+    if (quieto) return fin();
+    app.querySelectorAll('.lista > li, .barras > li, .grupo').forEach((li, i) => { li.style.setProperty('--i', Math.min(i, 10)); });
+    requestAnimationFrame(() => requestAnimationFrame(fin));
+    app.querySelectorAll('[data-cuenta]').forEach(el => {
+      const n = Number(el.dataset.cuenta); if (!n) return;
+      const t0 = performance.now(); const dur = 500 + n * 60;
+      (function paso(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(paso); })(t0);
+    });
+  }
+
+  /* ---------- Poner notas rápido ---------- */
+  function contar() {
+    const p = app.querySelector('.cuenta'); if (!p) return;
+    const filas = Array.from(app.querySelectorAll('.fila-nota'));
+    const faltan = filas.filter(li => !li.querySelector('.np input').checked && li.querySelector('.in-nota').value.trim() === '').length;
+    p.textContent = faltan ? 'Faltan ' + faltan + ' de ' + filas.length : 'Todos tienen nota';
+    p.classList.toggle('lista-ok', !faltan);
+  }
+  function filtrar(input) {
+    const q = norm(input.value.trim()); const lista = app.querySelector('[data-filtrable]'); if (!lista) return;
+    let visibles = 0;
+    lista.querySelectorAll(':scope > li').forEach(li => { const ok = !q || q.split(/\s+/).every(t => li.dataset.nombre.includes(t)); li.hidden = !ok; if (ok) visibles++; });
+    const sr = app.querySelector('.sin-res'); if (sr) sr.hidden = visibles > 0;
+  }
+  /* Como en los programas grandes: una misma nota para todos los que aún no tienen, y luego se corrigen las excepciones */
+  function rellenar() {
+    const caja = app.querySelector('[data-relleno]'); const v = caja.value.trim();
+    if (v === '' || Number(v) > 20) { toast('Escriba una nota del 0 al 20'); caja.focus(); return; }
+    let n = 0;
+    app.querySelectorAll('.fila-nota').forEach(li => {
+      const inp = li.querySelector('.in-nota'); if (inp.disabled || inp.value.trim() !== '') return;
+      inp.value = Number(v); n++; li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash');
+    });
+    caja.value = ''; contar(); toast(n ? 'Nota ' + Number(v) + ' puesta a ' + plural(n, 'alumno', 'alumnos') : 'No faltaba ninguno');
+  }
+  /* Pegar una columna copiada de Excel: reparte las notas hacia abajo desde el alumno donde se pega */
+  function pegarColumna(inp, texto) {
+    const vals = texto.split(/[\r\n\t;]+/).map(x => x.trim()).filter(x => x !== '');
+    if (vals.length < 2) return false;
+    const filas = Array.from(app.querySelectorAll('.fila-nota:not([hidden])')); let i = filas.indexOf(inp.closest('.fila-nota')); let n = 0;
+    vals.forEach(v => {
+      const li = filas[i++]; if (!li) return; const campo = li.querySelector('.in-nota'); const cb = li.querySelector('.np input');
+      if (/^(np|no present[oó])$/i.test(v)) { cb.checked = true; campo.value = ''; campo.disabled = true; n++; return; }
+      const num = Math.round(Number(v.replace(',', '.'))); if (!/^\d+([.,]\d+)?$/.test(v) || num > 20) return;
+      cb.checked = false; campo.disabled = false; campo.value = num; n++;
+    });
+    contar(); toast(plural(n, 'nota pegada', 'notas pegadas')); return true;
+  }
+  function siguiente(actual) {
+    const b = app.querySelector('[data-buscar]');
+    if (b && b.value) { b.value = ''; filtrar(b); b.focus(); return; }
+    const todos = Array.from(app.querySelectorAll('.fila-nota:not([hidden]) .in-nota:not(:disabled)'));
+    const sig = todos.slice(todos.indexOf(actual) + 1).find(i => i.value === '') || todos[todos.indexOf(actual) + 1];
+    if (sig) sig.focus(); else actual.blur();
+  }
+
+  /* Dictado: "Pérez quince, Rojas 18, Soto no presentó" */
+  const NUMS = { cero: 0, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20 };
+  const RELLENO = new Set(['y', 'con', 'de', 'del', 'la', 'el', 'tiene', 'nota', 'saco', 'puntos', 'un', 'una', 'alumno', 'alumna', 'coma', 'punto', 'para']);
+  function parecido(a, b) {
+    if (a === b) return true;
+    if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
+    if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, dif = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { if (++dif > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } }
+    return true;
+  }
+  function interpretar(texto, alumnos) {
+    const tk = norm(texto).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    const fichas = alumnos.map(a => ({ a, t: norm(a.nombre).replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean) }));
+    const res = [], dudas = []; let buf = [];
+    const aplicar = (val) => {
+      if (!buf.length) return;
+      const pts = fichas.map(f => ({ a: f.a, p: buf.filter(b => f.t.some(t => parecido(b, t))).length })).sort((x, y) => y.p - x.p);
+      if (pts[0] && pts[0].p > 0 && (!pts[1] || pts[1].p < pts[0].p)) res.push({ alumno: pts[0].a, valor: val });
+      else dudas.push(pts[0] && pts[0].p > 0 ? 'Hay más de un alumno con «' + buf.join(' ') + '». Diga también el nombre.' : 'No encontré a «' + buf.join(' ') + '».');
+      buf = [];
+    };
+    for (let i = 0; i < tk.length; i++) {
+      const t = tk[i];
+      if (/^\d+$/.test(t)) { const v = Number(t); if (v <= 20) aplicar(v); else { dudas.push('«' + t + '» no es una nota del 0 al 20.'); buf = []; } }
+      else if (t === 'diez' && tk[i + 1] === 'y' && NUMS[tk[i + 2]] >= 6 && NUMS[tk[i + 2]] <= 9) { aplicar(10 + NUMS[tk[i + 2]]); i += 2; }
+      else if (t in NUMS) aplicar(NUMS[t]);
+      else if (t === 'no' && tk[i + 1] && tk[i + 1].startsWith('present')) { aplicar('np'); i++; }
+      else if (!RELLENO.has(t)) buf.push(t);
+    }
+    return { res, dudas };
+  }
+  window.NotaClaraInterpretar = interpretar;
+
+  function volcar(texto) {
+    const form = app.querySelector('form[data-form=notas]'); if (!form) return;
+    const { res, dudas } = interpretar(texto, S.alumnos(form.dataset.salon));
+    const log = app.querySelector('.dict-log');
+    res.forEach(r => {
+      const li = form.querySelector('[data-alumno="' + r.alumno.id + '"]'); if (!li) return;
+      const inp = li.querySelector('.in-nota'); const cb = li.querySelector('.np input');
+      if (r.valor === 'np') { cb.checked = true; inp.value = ''; inp.disabled = true; } else { cb.checked = false; inp.disabled = false; inp.value = r.valor; }
+      li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash');
+      log.insertAdjacentHTML('afterbegin', '<li class="ok">' + I.ok + '<span>' + esc(r.alumno.nombre) + ': <b>' + (r.valor === 'np' ? 'no presentó' : r.valor) + '</b></span></li>');
+    });
+    dudas.forEach(d => log.insertAdjacentHTML('afterbegin', '<li class="duda">' + I.alert + '<span>' + esc(d) + '</span></li>'));
+    contar();
+  }
+  let rec = null;
+  function pararDictado() { if (rec) { try { rec.onend = null; rec.stop(); } catch (e) { /* ya detenido */ } rec = null; } }
+  function dictar(btn) {
+    const panel = app.querySelector('.dictado'); const estado = panel.querySelector('.dict-estado'); const oido = panel.querySelector('.dict-oido');
+    const apagar = (msg) => { pararDictado(); btn.setAttribute('aria-pressed', 'false'); btn.innerHTML = I.mic + '<span>Dictar</span>'; oido.textContent = ''; if (msg) estado.textContent = msg; };
+    // Al terminar de dictar el panel se cierra solo; se queda únicamente si hubo algo que no se entendió
+    const cerrar = () => {
+      apagar(); const log = panel.querySelector('.dict-log'); log.querySelectorAll('.ok').forEach(li => li.remove());
+      if (log.children.length) { estado.textContent = 'Dictado detenido. Esto no se entendió:'; return; }
+      panel.hidden = true; estado.textContent = ''; toast('Dictado detenido. Revise las notas antes de guardar.');
+    };
+    if (rec) return cerrar();
+    panel.hidden = false; panel.querySelector('.dict-log').innerHTML = '';
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { estado.textContent = 'Este navegador no permite dictar por voz. Escriba las notas de corrido aquí abajo; funciona igual.'; panel.querySelector('[data-rapido]').focus(); return; }
+    rec = new SR(); rec.lang = 'es-PE'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = (e) => {
+      let parcial = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) volcar(t); else parcial += t; }
+      oido.textContent = parcial;
+    };
+    rec.onerror = (e) => apagar(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Falta el permiso del micrófono. Actívelo en el navegador o escriba las notas de corrido.' : 'No se pudo escuchar. Intente otra vez o escriba las notas de corrido.');
+    rec.onend = () => { if (rec) cerrar(); };
+    try { rec.start(); } catch (e) { return apagar('No se pudo iniciar el micrófono.'); }
+    btn.setAttribute('aria-pressed', 'true'); btn.innerHTML = I.stop + '<span>Detener</span>';
+    estado.textContent = 'Escuchando. Diga el apellido y la nota: «Pérez quince, Rojas dieciocho, Soto no presentó».';
+  }
+
+  /* ---------- Acciones ---------- */
+  function error(form, msg) { const p = form.querySelector('.error'); if (p) { p.textContent = msg; p.hidden = !msg; if (msg) p.scrollIntoView({ block: 'center' }); } }
+  const datos = (form) => Object.fromEntries(new FormData(form).entries());
+
+  // Mientras se espera a la nube, el botón queda apagado para que no se pulse dos veces
+  function ocupar(boton, promesa) { if (boton) boton.disabled = true; return Promise.resolve(promesa).finally(() => { if (boton && boton.isConnected) boton.disabled = false; }); }
+  function salirSeguro(pregunta) {
+    if (S.pendiente) return confirm('Hay cambios que todavía no se subieron a la nube (¿está sin internet?). Si cierra sesión ahora se pierden.\n\n¿Cerrar sesión de todos modos?');
+    return pregunta ? confirm(pregunta) : true;
+  }
+  const FORMS = {
+    async 'entrar-familia'(f, d) { const r = await S.entrarFamilia(d.usuario, d.clave); r.error ? error(f, r.error) : ir('/'); },
+    async 'entrar-profesor'(f, d) { const r = await S.entrarProfesor(d.email, d.clave); r.error ? error(f, r.error) : ir('/salones'); },
+    async 'admin-entrar'(f, d) { const r = await S.entrarAdmin(d.email, d.clave); r.error ? error(f, r.error) : ir('/admin'); },
+    async 'admin-nuevo'(f, d) {
+      if (!d.nombre.trim()) return error(f, 'Escriba el nombre del profesor.');
+      if (!/^\S+@\S+\.\S+$/.test(d.email)) return error(f, 'Escriba un correo válido.');
+      const r = await S.crearProfesor(d.nombre, d.email); if (r.error) return error(f, r.error);
+      toast('Cuenta creada'); ir('/admin/prof/' + r.id);
+    },
+    async 'clave'(f, d) {
+      if (d.nueva.trim().length < 6) return error(f, 'La contraseña nueva debe tener al menos 6 caracteres.');
+      const r = await (f.dataset.alumno ? S.cambiarClaveFamilia(f.dataset.alumno, d.actual, d.nueva) : S.cambiarClave(d.actual, d.nueva));
+      if (r.error) return error(f, r.error);
+      f.reset(); toast('Contraseña cambiada');
+    },
+    'aviso'(f, d) {
+      if (d.tipo === '__otro') { const t = (d.tipoOtro || '').trim().replace(/\s+/g, ' '); if (!t) { error(f, 'Escriba qué es.'); f.elements.tipoOtro.focus(); return; } d.tipo = t.charAt(0).toUpperCase() + t.slice(1); }
+      if (!d.nombre.trim()) { error(f, 'Escriba el tema.'); f.elements.nombre.focus(); return; }
+      if (!d.fecha || d.fecha < S.hoy()) return error(f, 'Elija una fecha de hoy en adelante.');
+      const n = S.crearAviso(f.dataset.salon, d, d.tipo + ' de ' + d.nombre.trim() + ' para el ' + fechaLarga(d.fecha));
+      toast('Aviso enviado a ' + plural(n, 'familia', 'familias')); render();
+    },
+    'salon-nuevo'(f, d) {
+      if (!d.nombre.trim()) return error(f, 'Escriba el nombre del curso.');
+      if (d.tipoPeriodo === 'Trimestre' && d.actual === '4') return error(f, 'Con trimestres solo hay I, II y III.');
+      const s = S.crearSalon(d.nombre, d); const n = S.agregarAlumnos(s.id, d.lista.split('\n'));
+      toast('Curso creado' + (n ? ' con ' + plural(n, 'alumno', 'alumnos') : '')); ir('/salon/' + s.id + '/alumnos');
+    },
+    'alumnos-nuevo'(f, d) {
+      const n = S.agregarAlumnos(f.dataset.salon, d.lista.split('\n'));
+      if (!n) return error(f, 'Escriba al menos un alumno.');
+      toast(n === 1 ? 'Alumno agregado' : n + ' alumnos agregados'); ir('/salon/' + f.dataset.salon + '/alumnos');
+    },
+    'notas'(f, d) {
+      if (d.tipo === '__otro') {
+        const t = (d.tipoOtro || '').trim().replace(/\s+/g, ' ');
+        if (!t) { error(f, 'Escriba qué tipo de actividad es.'); f.elements.tipoOtro.focus(); return; }
+        d.tipo = t.charAt(0).toUpperCase() + t.slice(1);
+      }
+      if (!d.nombre.trim()) { error(f, 'Escriba el tema de la actividad.'); f.elements.nombre.focus(); return; }
+      const mapa = {}; let mal = null;
+      f.querySelectorAll('.fila-nota').forEach(li => {
+        const np = li.querySelector('.np input').checked; const txt = li.querySelector('.in-nota').value.trim();
+        const v = txt === '' ? null : Number(txt);
+        if (!np && v !== null && (!Number.isInteger(v) || v < 0 || v > 20)) mal = mal || li;
+        mapa[li.dataset.alumno] = { valor: np ? null : v, np };
+      });
+      if (mal) { const b = f.querySelector('[data-buscar]'); if (b) { b.value = ''; filtrar(b); } error(f, 'Hay una nota fuera de rango. Use números del 0 al 20.'); mal.querySelector('.in-nota').focus(); return; }
+      let act;
+      if (f.dataset.act) { S.editarActividad(f.dataset.act, d); act = S.actividad(f.dataset.act); } else act = S.crearActividad(f.dataset.salon, d);
+      const n = S.guardarNotas(act.id, mapa);
+      toast(n ? 'Notas guardadas. ' + plural(n, 'familia avisada', 'familias avisadas') : 'Notas guardadas'); ir('/salon/' + act.salonId + '/notas');
+    },
+    'asistencia'(f) {
+      const mapa = {}; f.querySelectorAll('input[type=radio]:checked').forEach(i => { mapa[i.name.slice(3)] = i.value; });
+      S.guardarAsistencia(f.dataset.salon, f.dataset.dia, mapa); toast('Asistencia guardada'); render();
+    },
+    'ajustes'(f, d) {
+      const e = { AD: Number(d.AD), A: Number(d.A), B: Number(d.B) };
+      if (!d.nombre.trim()) return error(f, 'Escriba su nombre.');
+      if (!(e.AD > e.A && e.A > e.B && e.B > 0 && e.AD <= 20)) return error(f, 'Las letras deben ir de mayor a menor: AD, luego A, luego B.');
+      S.renombrarProfesor(d.nombre); S.guardarEscala(e); toast('Cambios guardados'); ir('/salones');
+    },
+    async 'hijo-agregar'(f, d) { const r = await S.agregarHijo(d.usuario, d.clave); r.error ? error(f, r.error) : ir('/hijo/' + r.id); }
+  };
+  const ACCIONES = {
+    'demo-profesor'() { S.entrarProfesor('profe@demo.pe', 'demo123'); ir('/salones'); },
+    'demo-familia'() { S.entrarFamilia('perez.luis.demo', 'demo123'); ir('/'); },
+    'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
+    'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
+    'rellenar'() { rellenar(); },
+    'salir-barra'() { if (salirSeguro('¿Cerrar sesión?')) { S.salir(); ir('/'); } },
+    'demo-admin'() { S.entrarAdmin('admin@notaclara.pe', 'admin123'); ir('/admin'); },
+    'tema'(b) { localStorage.setItem('notaclara.tema', b.dataset.v); document.documentElement.dataset.tema = b.dataset.v; render(); },
+    'cerrar-noti'(b) { b.closest('.noti').classList.add('fuera'); },
+    'copiar-prof'(b) { (navigator.clipboard ? navigator.clipboard.writeText(mensajeProfesor(S.profesor(b.dataset.id))) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('No se pudo copiar. Use el botón de WhatsApp.')); },
+    'clave-prof'(b) { if (confirm('La contraseña actual del profesor dejará de funcionar. ¿Crear una nueva?')) { ocupar(b, S.claveProfesor(b.dataset.id)).then(r => { toast(r && r.error ? r.error : r && r.correo ? 'El profesor ya había cambiado su contraseña. Le enviamos un correo para que cree otra.' : 'Contraseña nueva creada'); render(); }); } },
+    'activar-prof'(b) { const si = b.dataset.v === '1'; if (si || confirm('El profesor no podrá entrar hasta que reactive la cuenta. ¿Suspender?')) { ocupar(b, S.activarProfesor(b.dataset.id, si)).then(r => { toast(r && r.error ? r.error : si ? 'Cuenta reactivada' : 'Cuenta suspendida'); render(); }); } },
+    'excel'(b) {
+      const salon = S.salon(b.dataset.id); const als = S.alumnos(salon.id); const todas = S.actividades(salon.id, true).slice().reverse(); const hojas = [];
+      for (let per = 1; per <= (salon.periodos || 4); per++) {
+        const acts = todas.filter(a => (a.periodo || 1) === per); if (!acts.length) continue;
+        const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+        const filas = [['', 'Fecha'].concat(acts.map(a => dm(a.fecha))), ['', 'Tipo'].concat(acts.map(a => a.tipo)),
+          ['N°', 'Apellidos y nombres / Tema'].concat(acts.map(a => a.nombre), ['Promedio', 'Letra'])];
+        als.forEach((a, i) => { const p = promDe(acts, a.id); filas.push([i + 1, a.nombre].concat(acts.map(act => celda(act, a.id)), [p === null ? '' : Math.round(p * 10) / 10, S.letra(p) || ''])); });
+        hojas.push({ nombre: 'Notas ' + perNombre(salon, per), filas, cab: 3, vertical: 2, alto: Math.round(Math.min(200, Math.max(90, acts.reduce((m, a) => Math.max(m, a.nombre.length), 8) * 4.2))), anchos: [5, 34].concat(acts.map(() => 9), [9, 7]) });
+      }
+      const dias = S.asistenciaSalon(salon.id); const fechas = Object.keys(dias).sort();
+      const asis = [['N°', 'Apellidos y nombres'].concat(fechas.map(fecha), ['Faltas', 'Tardanzas', 'Justificadas'])];
+      als.forEach((a, i) => { const r = S.asistenciaAlumno(a.id); asis.push([i + 1, a.nombre].concat(fechas.map(f => dias[f][a.id] || ''), [r.F, r.T, r.J])); });
+      hojas.push({ nombre: 'Asistencia', filas: asis, anchos: [5, 34].concat(fechas.map(() => 9), [9, 11, 13]) });
+      Hoja.descargar(Hoja.escribir(hojas), 'NotaClara - ' + salon.nombre.replace(/[\\/:*?"<>|·]+/g, ' ').replace(/\s+/g, ' ').trim() + '.xlsx'); toast('Excel descargado');
+    },
+    'imprimir'() { window.print(); },
+    'orden'(b) { orden = b.dataset.v; render(); },
+    'borrar-aviso'(b) { if (confirm('¿Quitar este aviso? Las familias dejarán de verlo.')) { S.borrarAviso(b.dataset.id); render(); } },
+    'modo-sorteo'(b) {
+      if (corriendo) return; modoSorteo = b.dataset.v;
+      b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      document.querySelector('.sorteo-cuerpo').innerHTML = sorteoCuerpo(b.dataset.id);
+    },
+    'sorteo-reiniciar'(b) { if (corriendo) return; delete bolsa[b.dataset.id]; document.querySelector('.escena').innerHTML = escena(b.dataset.id); },
+    'sonido'(b) { Sonido.cambiar(); b.outerHTML = botonSonido(); },
+    'sortear'(b) { Sonido.preparar(); const q = restantes(b.dataset.id); if (!q.length) return; anunciar(b.dataset.id, q[Math.floor(Math.random() * q.length)]); },
+    'girar'(b) {
+      if (corriendo) return; const id = b.dataset.id; const caja = document.querySelector('.escena');
+      if (caja.querySelector('.sorteo.gano')) caja.innerHTML = escena(id);
+      const q = restantes(id).slice(); if (!q.length) return; const w = Math.floor(Math.random() * q.length); const paso = 360 / q.length;
+      const rueda = caja.querySelector('.rueda'); const fin = () => { corriendo = false; const ru = caja.querySelector('.ruleta'); if (ru) ru.classList.remove('girando'); anunciar(id, q[w]); const bt = caja.querySelector('[data-action=girar]'); if (bt) bt.disabled = false; };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { rueda.style.transform = 'rotate(' + (360 - (w + .5) * paso) + 'deg)'; return fin(); }
+      corriendo = true; caja.querySelector('.ruleta').classList.add('girando'); caja.querySelector('[data-action=girar]').disabled = true; caja.querySelector('.sorteo-nom').textContent = 'Girando…';
+      const giro = 360 * 6 - (w + .5) * paso + (Math.random() - .5) * paso * .7;
+      requestAnimationFrame(() => { rueda.style.transition = 'transform 4.4s cubic-bezier(.12,.62,.08,1)'; rueda.style.transform = 'rotate(' + giro + 'deg)'; });
+      // tic-tic que se va frenando junto con la ruleta
+      Sonido.salida(); let espera = 70; const tic = () => { if (!corriendo || !document.body.contains(rueda)) return; Sonido.tic(); espera *= 1.09; if (espera < 520) setTimeout(tic, espera); }; setTimeout(tic, 380);
+      setTimeout(fin, 4500);
+    },
+    'carrera'(b) {
+      if (corriendo) return; const id = b.dataset.id; const caja = document.querySelector('.escena');
+      if (caja.querySelector('.sorteo.gano')) caja.innerHTML = escena(id);
+      const carriles = [...caja.querySelectorAll('.carril')]; if (!carriles.length) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || carriles.length === 1) { const c = carriles[Math.floor(Math.random() * carriles.length)]; c.classList.add('gana'); return anunciar(id, c.dataset.al); }
+      corriendo = true; caja.querySelector('[data-action=carrera]').disabled = true; caja.querySelector('.sorteo-nom').textContent = '¡Vamos, patitos!'; caja.querySelector('.rio').classList.add('en-carrera');
+      const pista = carriles[0].querySelector('.pista'); const meta = pista.clientWidth - 38; const base = meta / 6.5;
+      const ps = carriles.map(c => ({ c, el: c.querySelector('.nada'), x: 0, v: base, cambio: 0 })); let antes = performance.now(); let plop = antes + 400; Sonido.salida();
+      const paso = (t) => {
+        if (!document.body.contains(pista)) { corriendo = false; return; }
+        const dt = Math.min(1000, t - antes) / 1000; antes = t; let gana = null;
+        ps.forEach(p => { if (t > p.cambio) { p.v = base * (.35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; }
+          p.x = Math.min(meta, p.x + p.v * dt); p.el.style.transform = 'translateX(' + p.x.toFixed(1) + 'px)'; if (p.x >= meta && !gana) gana = p; });
+        if (!gana) { if (t > plop) { Sonido.chapoteo(); plop = t + 170 + Math.random() * 260; } return requestAnimationFrame(paso); }
+        corriendo = false; caja.querySelector('.rio').classList.remove('en-carrera'); gana.c.classList.add('gana'); anunciar(id, gana.c.dataset.al);
+        const bt = caja.querySelector('[data-action=carrera]'); if (bt) { bt.disabled = false; bt.lastChild.textContent = ' Otra carrera'; }
+      };
+      requestAnimationFrame(paso);
+    },
+    'grupos'(b) {
+      const n = Number(b.dataset.n); const als = S.alumnos(b.dataset.id).map(a => a.nombre);
+      for (let i = als.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = als[i]; als[i] = als[j]; als[j] = t; }
+      const gs = []; for (let i = 0; i < als.length; i += n) gs.push(als.slice(i, i + n));
+      if (gs.length > 1 && gs[gs.length - 1].length === 1) gs[gs.length - 2].push(gs.pop()[0]);
+      b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      const caja = document.querySelector('.grupos'); grupoTexto = gs.map((g, i) => 'Grupo ' + (i + 1) + ':\n' + g.map(x => '• ' + x).join('\n')).join('\n\n');
+      caja.innerHTML = gs.map((g, i) => '<div class="grupo" style="animation-delay:' + (i * 50) + 'ms"><strong>Grupo ' + (i + 1) + '</strong><ul>' + g.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>').join('') +
+        '<button class="btn btn-sec" data-action="copiar-grupos">' + I.copy + ' Copiar grupos</button><p class="ayuda">Toque otra vez el número para mezclar de nuevo.</p>';
+    },
+    'copiar-grupos'() { if (navigator.clipboard) navigator.clipboard.writeText(grupoTexto).then(() => toast('Grupos copiados'), () => toast('No se pudo copiar')); },
+    'plantilla'() {
+      Hoja.descargar(Hoja.escribir([{ nombre: 'Alumnos', filas: [['N°', 'Apellidos', 'Nombres'], [1, 'Pérez Quispe', 'Luis'], [2, 'Rojas Vargas', 'Ana']], anchos: [5, 30, 26] }]), 'NotaClara - formato de alumnos.xlsx');
+      toast('Formato descargado. Borre los ejemplos y llene su lista.');
+    },
+    'periodo'(b) { S.verPeriodo(b.dataset.salon, b.dataset.v); render(); },
+    'fijar-periodo'(b) { const s = S.salon(b.dataset.salon); if (confirm('Desde ahora las notas nuevas irán al ' + perNombre(s, Number(b.dataset.v)) + ' y las familias verán ese periodo al entrar. ¿Continuar?')) { S.fijarPeriodo(s.id, b.dataset.v); toast(perNombre(s, Number(b.dataset.v)) + ' iniciado'); render(); } },
+    'dictar'(b) { dictar(b); },
+    'copiar-acceso'(b) {
+      const t = mensajeAcceso(S.alumno(b.dataset.id));
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('No se pudo copiar. Use el botón de WhatsApp.'));
+    },
+    'nueva-clave'(b) { if (confirm('La contraseña actual dejará de funcionar. ¿Crear una nueva?')) { ocupar(b, S.nuevaClave(b.dataset.id)).then(r => { toast(r && r.error ? 'No se pudo cambiar. Revise su conexión e inténtelo otra vez.' : 'Contraseña nueva creada'); render(); }); } },
+    'borrar-alumno'(b) { const a = S.alumno(b.dataset.id); if (confirm('Se borrarán las notas y la asistencia de ' + a.nombre + '. ¿Retirar del salón?')) { S.borrarAlumno(a.id); ir('/salon/' + a.salonId + '/alumnos'); } },
+    'borrar-actividad'(b) { const a = S.actividad(b.dataset.id); if (confirm('Se borrarán todas las notas de «' + a.nombre + '». ¿Eliminar?')) { S.borrarActividad(a.id); ir('/salon/' + a.salonId + '/notas'); } }
+  };
+
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('form[data-form]'); if (!f) return;
+    e.preventDefault(); error(f, ''); const b = f.querySelector('[type=submit]'); if (b && b.disabled) return;
+    const r = FORMS[f.dataset.form](f, datos(f));
+    if (r && r.then) ocupar(b, r).catch(() => error(f, 'No se pudo completar. Inténtelo otra vez.'));
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-action]'); if (b && ACCIONES[b.dataset.action]) ACCIONES[b.dataset.action](b);
+  });
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.change === 'dia-asistencia' && t.value) ir('/salon/' + t.dataset.salon + '/asistencia/' + t.value);
+    if (t.dataset.change === 'copia-restaurar' && t.files[0]) {
+      const f = t.files[0]; t.value = '';
+      f.text().then(txt => {
+        const r = S.revisarCopia(txt); if (r.error) return toast(r.error);
+        if (!confirm('La copia es del ' + r.fecha + ' y tiene ' + plural(r.salones, 'curso', 'cursos') + ' y ' + plural(r.alumnos, 'alumno', 'alumnos') + '.\n\nAl restaurarla se reemplaza TODO lo que hay ahora en este dispositivo. ¿Continuar?')) return;
+        S.importar(txt); toast('Copia restaurada'); ir('/');
+      }, () => toast('No se pudo leer el archivo.'));
+      return;
+    }
+    if (t.dataset.change === 'excel-alumnos' && t.files[0]) {
+      const area = t.closest('form').elements.lista; const f = t.closest('form');
+      Hoja.leer(t.files[0]).then(filas => {
+        const ns = Hoja.nombres(filas);
+        if (!ns.length) return error(f, 'No encontré nombres en ese archivo. Revise que tenga una columna con los alumnos.');
+        error(f, ''); area.value = (area.value.trim() ? area.value.trim() + '\n' : '') + ns.join('\n'); area.dispatchEvent(new Event('input', { bubbles: true })); toast(plural(ns.length, 'alumno encontrado', 'alumnos encontrados') + '. Revise y guarde.');
+      }).catch(() => error(f, 'No se pudo leer el archivo. Guárdelo como Excel (.xlsx) o pegue la lista aquí abajo.'));
+      t.value = '';
+    }
+    if (t.name === 'tipo' && t.form.elements.tipoOtro) { const c = t.form.querySelector('.campo-otro'); c.hidden = t.value !== '__otro'; if (!c.hidden) t.form.elements.tipoOtro.focus(); }
+    if (t.closest('.np')) { const inp = t.closest('.fila-nota').querySelector('.in-nota'); inp.disabled = t.checked; if (t.checked) inp.value = ''; contar(); }
+  });
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.matches('[data-buscar]')) filtrar(t);
+    if (t.name === 'lista') { const c = t.form.querySelector('.cuenta-al'); if (c) c.textContent = plural(t.value.split('\n').filter(l => l.trim()).length, 'alumno', 'alumnos'); }
+    if (t.matches('[data-relleno]')) t.value = t.value.replace(/\D/g, '');
+    if (t.classList.contains('in-nota')) {
+      t.value = t.value.replace(/\D/g, ''); contar();
+      if ((t.value.length === 2 || /^[3-9]$/.test(t.value)) && Number(t.value) <= 20) siguiente(t);
+    }
+  });
+  document.addEventListener('paste', e => {
+    const t = e.target; if (!t.classList || !t.classList.contains('in-nota')) return;
+    const txt = (e.clipboardData || window.clipboardData).getData('text'); if (pegarColumna(t, txt)) e.preventDefault();
+  });
+  document.addEventListener('keydown', e => {
+    const t = e.target;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && t.classList.contains('in-nota')) {
+      const todos = Array.from(app.querySelectorAll('.fila-nota:not([hidden]) .in-nota:not(:disabled)')); const otro = todos[todos.indexOf(t) + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (otro) { e.preventDefault(); otro.focus(); otro.select(); } return;
+    }
+    if (e.key !== 'Enter') return;
+    if (t.matches('[data-relleno]')) { e.preventDefault(); rellenar(); return; }
+    if (t.classList.contains('in-nota')) { e.preventDefault(); siguiente(t); }
+    else if (t.matches('[data-buscar]')) { e.preventDefault(); const p = app.querySelector('[data-filtrable] > li:not([hidden]) .in-nota:not(:disabled), [data-filtrable] > li:not([hidden]) a'); if (p) p.focus(); }
+    else if (t.matches('[data-rapido]')) { e.preventDefault(); if (t.value.trim()) { volcar(t.value); t.value = ''; } }
+    else if (t.name === 'nombre' && t.closest('form[data-form=notas]')) { e.preventDefault(); const b = app.querySelector('[data-buscar]'); if (b) b.focus(); }
+  });
+  window.addEventListener('hashchange', render);
+  render();
+
+  /* ---------- Nube: aviso de guardado y puesta al día ---------- */
+  const nubeEl = document.createElement('div'); nubeEl.className = 'nube-estado'; nubeEl.setAttribute('role', 'status'); nubeEl.hidden = true; document.body.appendChild(nubeEl);
+  let nubeReloj;
+  S.alEstado = (e) => {
+    clearTimeout(nubeReloj); nubeEl.hidden = !e; nubeEl.dataset.e = e;
+    nubeEl.textContent = e === 'subiendo' ? 'Guardando en la nube…' : e === 'ok' ? 'Guardado en la nube' : e === 'sin-red' ? 'Sin internet. Se subirá al volver la señal.' : e === 'error' ? 'No se pudo subir. Se reintentará.' : '';
+    if (e === 'ok') nubeReloj = setTimeout(() => { nubeEl.hidden = true; }, 1800);
+  };
+  // Si llega algo nuevo de la nube se vuelve a pintar, salvo que la persona esté escribiendo
+  S.alCambiar = () => { const a = document.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); };
+  let ultimaSinc = 0;
+  const sincronizar = () => { if (Date.now() - ultimaSinc < 30000) return; ultimaSinc = Date.now(); S.sincronizar(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+  window.addEventListener('online', () => { ultimaSinc = 0; sincronizar(); });
+  sincronizar();
+})();
