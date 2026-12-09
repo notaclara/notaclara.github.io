@@ -266,9 +266,7 @@
       const r = S.resumenSalon(s.id); const base = '#/salon/' + s.id + '/'; const tomada = !!S.asistenciaDia(s.id, S.hoy());
       return '<article class="curso" style="--i:' + i + '"><a class="curso-cab" href="' + base + 'alumnos"><span class="avatar av-' + (i % 4) + '" aria-hidden="true">' + esc(s.nombre.trim().slice(0, 2)) + '</span>' +
         '<span class="fila-txt"><strong>' + esc(s.nombre) + '</strong><small>' + plural(r.total, 'alumno', 'alumnos') + ' · ' + perNombre(s, s.actual || 1) + '</small></span>' + I.go + '</a>' +
-        (r.total ? '<dl class="curso-datos"><div><dd>' + num(r.prom) + '</dd><dt>Promedio</dt></div>' +
-          '<div' + (r.C ? ' class="ojo"' : '') + '><dd>' + r.C + '</dd><dt>' + 'En riesgo' + '</dt></div>' +
-          '<div' + (r.np ? ' class="ojo"' : '') + '><dd>' + r.np + '</dd><dt>Sin presentar</dt></div></dl>' +
+        (r.total ? '<dl class="curso-datos solo"><div><dd>' + num(r.prom) + '</dd><dt>Promedio del salón</dt></div></dl>' +
           '<div class="curso-acc"><a href="' + base + 'actividad-nueva">' + I.plus + '<span>Poner notas</span></a>' +
           '<a href="' + base + 'asistencia"' + (tomada ? ' class="hecho"' : '') + '>' + (tomada ? I.ok : I.cal) + '<span>' + (tomada ? 'Asistencia lista' : 'Tomar asistencia') + '</span></a></div>'
           : '<div class="curso-acc"><a href="' + base + 'alumnos-nuevo">' + I.plus + '<span>Agregar alumnos</span></a></div>') + '</article>';
@@ -310,7 +308,7 @@
     return barra(salon.nombre, '/salones') + tabs(salon.id, 'alumnos') + '<main>' + periodos(salon) + gSalon(salon) + cuerpo +
       (als.length ? '<section class="bloque"><h2>Herramientas</h2><div class="herrams">' +
         herramienta(base + '/alumnos-nuevo', I.plus, 'Agregar alumnos', 'Desde Excel o escribiendo') +
-        herramienta(base + '/sorteo', I.dado, 'Sorteo y grupos', 'Elegir al azar o formar equipos') +
+        herramienta(base + '/herramientas', I.dado, 'Herramientas adicionales', 'Ruleta, patitos, grupos, ruidómetro') +
         herramienta(base + '/accesos', I.print, 'Accesos para las familias', 'Usuarios y contraseñas para repartir') + '</div></section>'
         : '<a class="btn btn-pri" href="#' + base + '/alumnos-nuevo">' + I.plus + ' Agregar alumnos</a>') + '</main>';
   }
@@ -332,24 +330,60 @@
   }
   // ---- sorteos: rápido, ruleta y carrera de patitos
   const cortoAl = (n) => { const p = n.split(','); const ap = (p[0] || '').trim(); return p[1] ? p[1].trim().split(/\s+/)[0] + ' ' + ap.charAt(0) + '.' : ap; };
-  const restantes = (salonId) => { let q = bolsa[salonId]; if (!q || !q.length) q = bolsa[salonId] = S.alumnos(salonId).map(a => a.id); return q; };
+  const fuera = {}; // alumnos que el profesor quitó del sorteo (faltaron, ya participaron…), por salón
+  const dentro = (salonId) => S.alumnos(salonId).filter(a => !(fuera[salonId] && fuera[salonId].has(a.id))).map(a => a.id);
+  const restantes = (salonId) => { let q = bolsa[salonId]; if (!q || !q.length) q = bolsa[salonId] = dentro(salonId); return q; };
+  const textoQuienes = (salonId) => 'Quiénes participan: ' + dentro(salonId).length + ' de ' + S.alumnos(salonId).length;
+  function participantes(salonId) {
+    const cortos = cortosDe(salonId);
+    return '<details class="quienes"><summary>' + textoQuienes(salonId) + '</summary><p class="ayuda">Toque un nombre para quitarlo del sorteo o volver a ponerlo.</p><div class="quienes-lista">' +
+      S.alumnos(salonId).map(a => '<button type="button" data-action="participa" data-id="' + salonId + '" data-al="' + a.id + '" aria-pressed="' + !(fuera[salonId] && fuera[salonId].has(a.id)) + '">' + esc(cortos[a.id]) + '</button>').join('') + '</div></details>';
+  }
+  // Nombre corto de cada alumno del salón sin repetidos: si dos quedan igual ("Luciana G."), se agrega la
+  // inicial del segundo apellido ("Luciana G. C."); si aún coinciden, los apellidos completos, y al final un número
+  function cortosDe(salonId) {
+    const als = S.alumnos(salonId); const partes = (n) => { const p = n.split(','); const aps = (p[0] || '').trim().split(/\s+/).filter(Boolean); return { aps, nom: p[1] ? p[1].trim().split(/\s+/)[0] : '' }; };
+    const niveles = [
+      (n) => cortoAl(n),
+      (n) => { const x = partes(n); return x.nom && x.aps[1] ? x.nom + ' ' + x.aps[0].charAt(0) + '. ' + x.aps[1].charAt(0) + '.' : cortoAl(n); },
+      (n) => { const x = partes(n); return x.nom ? x.nom + ' ' + x.aps.join(' ') : n; }
+    ];
+    const res = {}; let pend = als.slice();
+    niveles.forEach((f, k) => {
+      const cuenta = {}; pend.forEach(a => { const c = f(a.nombre).toLowerCase(); cuenta[c] = (cuenta[c] || 0) + 1; });
+      const usados = new Set(Object.values(res).map(x => x.toLowerCase()));
+      pend = pend.filter(a => { const c = f(a.nombre); if (cuenta[c.toLowerCase()] > 1 && k < niveles.length - 1 || usados.has(c.toLowerCase())) return true; res[a.id] = c; return false; });
+    });
+    // idénticos hasta en los apellidos: se numeran
+    const veces = {}; als.forEach(a => { if (!res[a.id]) res[a.id] = niveles[2](a.nombre); });
+    const total = {}; als.forEach(a => { const c = res[a.id].toLowerCase(); total[c] = (total[c] || 0) + 1; });
+    als.forEach(a => { const c = res[a.id].toLowerCase(); if (total[c] > 1) { veces[c] = (veces[c] || 0) + 1; res[a.id] += ' (' + veces[c] + ')'; } });
+    return res;
+  }
   const COLORES = ['#FACC15', '#FB7185', '#38BDF8', '#4ADE80', '#FB923C', '#2DD4BF', '#F9A8D4', '#A3E635'];
-  const PATOS = [['#FACC15', '#CA8A04'], ['#F9A8D4', '#DB2777'], ['#7DD3FC', '#0284C7'], ['#86EFAC', '#16A34A'], ['#FDBA74', '#EA580C'], ['#FFFFFF', '#94A3B8'], ['#5EEAD4', '#0D9488'], ['#FCA5A5', '#DC2626']];
+  // Dieciséis colores bien distintos entre sí (relleno y borde) para que cada pato se reconozca
+  const PATOS = [['#FACC15', '#CA8A04'], ['#F9A8D4', '#DB2777'], ['#FFFFFF', '#94A3B8'], ['#86EFAC', '#16A34A'], ['#FDBA74', '#EA580C'], ['#FCA5A5', '#DC2626'], ['#C4B5FD', '#7C3AED'], ['#BEF264', '#65A30D'],
+    ['#D6A77A', '#92400E'], ['#475569', '#0F172A'], ['#F0ABFC', '#C026D3'], ['#5EEAD4', '#0D9488'], ['#FDE68A', '#B45309'], ['#E2E8F0', '#475569'], ['#FB7185', '#9F1239'], ['#7DD3FC', '#0369A1']];
   const pato = (i) => { const c = PATOS[i % PATOS.length];
     return '<svg class="pato" viewBox="0 0 36 30" stroke="none" aria-hidden="true"><ellipse cx="15" cy="27.5" rx="13" ry="2" fill="#0369A1" opacity=".25"/><path d="M4 17l-4-6 8 2z" fill="' + c[1] + '"/><ellipse cx="15" cy="19" rx="12.5" ry="8.5" fill="' + c[0] + '" stroke="#0f172a" stroke-width="1.2"/>' +
       '<circle cx="25" cy="10" r="7.5" fill="' + c[0] + '" stroke="#0f172a" stroke-width="1.2"/><path d="M31 9l5 2-5 2.6z" fill="#F97316" stroke="#0f172a" stroke-width="1" stroke-linejoin="round"/><circle cx="27" cy="8.4" r="1.5" fill="#0f172a"/><circle cx="27.5" cy="7.9" r=".5" fill="#fff"/>' +
       '<path d="M8.5 18.5c3 4 9 4 12 0" fill="' + c[1] + '" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/></svg>'; };
+  const RULETA = ['#FACC15', '#FB7185', '#38BDF8', '#4ADE80', '#FB923C', '#C4B5FD', '#2DD4BF', '#F9A8D4', '#A3E635', '#FCA5A5', '#7DD3FC', '#FDBA74'];
   function ruedaSvg(nombres) {
     const n = nombres.length; const paso = 360 / n; const fs = n <= 10 ? 9.5 : n <= 18 ? 7 : n <= 28 ? 5.4 : 4.4;
     const pt = (g, r) => { const a = (g - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(2) + ' ' + (r * Math.sin(a)).toFixed(2); };
     const rueda = '<svg class="rueda" viewBox="-100 -100 200 200" aria-hidden="true">' + nombres.map((nom, i) => {
-      let c = COLORES[i % COLORES.length]; if (i === n - 1 && n > 1 && c === COLORES[0]) c = COLORES[4];
-      const forma = n === 1 ? '<circle r="88" fill="' + c + '"/>' : '<path d="M0 0L' + pt(i * paso, 88) + 'A88 88 0 0 1 ' + pt((i + 1) * paso, 88) + 'Z" fill="' + c + '" stroke="#0f172a" stroke-width=".8"/>';
+      let c = RULETA[i % RULETA.length]; if (i === n - 1 && n > 1 && c === RULETA[0]) c = RULETA[5];
+      const forma = n === 1 ? '<circle r="88" fill="' + c + '"/>' : '<path d="M0 0L' + pt(i * paso, 88) + 'A88 88 0 0 1 ' + pt((i + 1) * paso, 88) + 'Z" fill="' + c + '" stroke="#fff" stroke-width="' + (n > 20 ? .6 : 1.1) + '" stroke-linejoin="round"/>';
       return forma + '<text transform="rotate(' + ((i + .5) * paso - 90) + ')" x="82" y="' + (fs * .35) + '" text-anchor="end" stroke="none" font-size="' + fs + '" font-weight="800" fill="#0f172a">' + esc(nom.length > 15 ? nom.slice(0, 14) + '…' : nom) + '</text>';
-    }).join('') + '</svg>';
-    const focos = Array.from({ length: 20 }, (_, i) => '<circle class="foco' + (i % 2 ? ' par' : '') + '" cx="' + pt(i * 18, 94).replace(' ', '" cy="') + '" r="2.6" fill="' + (i % 2 ? '#FDE047' : '#fff') + '" stroke="none"/>').join('');
-    return rueda + '<svg class="aro" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="94" fill="none" stroke="#0f172a" stroke-width="11"/>' + focos +
-      '<circle r="13" fill="#0f172a" stroke="none"/><circle r="8" fill="#FACC15" stroke="none"/><path d="M-9 -103h18l-9 22z" fill="#E11D48" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+    }).join('') + '<circle r="24" fill="#0f172a" opacity=".12" stroke="none"/></svg>';
+    const focos = Array.from({ length: 24 }, (_, i) => '<circle class="foco' + (i % 2 ? ' par' : '') + '" cx="' + pt(i * 15, 94).replace(' ', '" cy="') + '" r="2.3" fill="' + (i % 2 ? '#FEF9C3' : '#fff') + '" stroke="#92400E" stroke-width=".5"/>').join('');
+    return rueda + '<svg class="aro" viewBox="-100 -100 200 200" aria-hidden="true"><defs>' +
+      '<linearGradient id="ru-oro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient>' +
+      '<radialGradient id="ru-brillo" cx=".3" cy=".24" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#0f172a" stop-opacity=".2"/></radialGradient></defs>' +
+      '<circle r="88" fill="url(#ru-brillo)" stroke="none"/><circle r="94" fill="none" stroke="#0f172a" stroke-width="13.5"/><circle r="94" fill="none" stroke="url(#ru-oro)" stroke-width="10.5"/>' + focos +
+      '<circle r="16" fill="#0f172a" stroke="none"/><circle r="13" fill="url(#ru-oro)" stroke="none"/><circle r="6" fill="#fff" opacity=".9" stroke="none"/><circle r="3" fill="#E11D48" stroke="none"/>' +
+      '<g class="puntero"><path d="M0 -74L-9 -96A10.5 10.5 0 1 1 9 -96Z" fill="#E11D48" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="0" cy="-101" r="3.8" fill="#fff" stroke="none"/></g></svg>';
   }
   function confeti(sobre) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !sobre) return;
@@ -360,14 +394,16 @@
   }
   function escena(salonId) {
     const total = S.alumnos(salonId).length; if (!total) return '<p class="ayuda">Este salón todavía no tiene alumnos.</p>';
-    const q = restantes(salonId); const nombres = q.map(id => cortoAl(S.alumno(id).nombre));
-    const queda = '<small class="sorteo-queda">' + (q.length === total ? 'No se repite hasta que salgan todos.' : 'Faltan salir ' + q.length + ' de ' + total) + '</small>';
-    const res = '<div class="sorteo" aria-live="polite"><p class="sorteo-nom">' + (modoSorteo === 'rapido' ? '¿A quién le toca?' : modoSorteo === 'ruleta' ? 'Gire la ruleta' : '¿Qué patito llega primero?') + '</p>' + queda + '</div>';
+    const q = restantes(salonId); const cortos = cortosDe(salonId); const nombres = q.map(id => cortos[id]);
+    if (!q.length) return '<p class="ayuda">No hay nadie participando. Abra «Quiénes participan» y vuelva a poner alumnos.</p>';
+    const queda = '<small class="sorteo-queda">' + (q.length === dentro(salonId).length ? 'No se repite hasta que salgan todos.' : 'Faltan salir ' + q.length + ' de ' + total) + '</small>';
+    const res = '<div class="sorteo" aria-live="polite"><p class="sorteo-nom">' + (modoSorteo === 'rapido' ? '¿A quién le toca?' : modoSorteo === 'ruleta' ? 'Gire la ruleta' : ganaUltimo() ? '¿Qué patito llega último?' : '¿Qué patito llega primero?') + '</p>' + queda + '</div>';
     if (modoSorteo === 'ruleta') return res + '<div class="ruleta">' + ruedaSvg(nombres) + '</div>' +
       '<button class="btn btn-pri" data-action="girar" data-id="' + salonId + '">' + I.dado + ' Girar</button>';
     if (modoSorteo === 'patos') return res + '<button class="btn btn-pri" data-action="carrera" data-id="' + salonId + '">' + I.dado + ' ¡Largada!</button>' +
       '<div class="dura" role="group" aria-label="Cuánto dura la carrera"><span>Duración</span>' + [5, 10, 20, 40].map(n => '<button type="button" data-action="dura-patos" data-v="' + n + '" aria-pressed="' + (duraPatos() === n) + '">' + n + ' s</button>').join('') + '</div>' +
-      '<div class="rio">' + nombres.map((nom, i) => '<div class="carril" data-al="' + q[i] + '"><span class="carril-nom">' + esc(nom) + '</span><span class="pista"><span class="nada">' + pato(i) + '</span></span></div>').join('') + '</div>';
+      '<div class="dura" role="group" aria-label="Quién gana la carrera"><span>Gana</span>' + [['primero', 'El primero'], ['ultimo', 'El último']].map(m => '<button type="button" data-action="gana-patos" data-id="' + salonId + '" data-v="' + m[0] + '" aria-pressed="' + (ganaUltimo() === (m[0] === 'ultimo')) + '">' + m[1] + '</button>').join('') + '</div>' +
+      '<div class="rio">' + nombres.map((nom, i) => '<div class="carril" data-al="' + q[i] + '" style="--c:' + PATOS[i % PATOS.length][0] + ';--b:' + PATOS[i % PATOS.length][1] + '"><span class="carril-nom">' + esc(nom) + '</span><span class="pista"><span class="nada"><span class="nada-nom">' + esc(nom) + '</span>' + pato(i) + '</span></span></div>').join('') + '</div>';
     return res + '<button class="btn btn-pri" data-action="sortear" data-id="' + salonId + '">' + I.dado + ' Elegir alumno</button>';
   }
   /* Sonidos del sorteo: se fabrican con el propio navegador (sin archivos), y se pueden apagar */
@@ -391,8 +427,11 @@
       tic() { if (listo()) nota(1250, 0, .045, 'square', .07); },
       chapoteo() { if (listo()) nota(420 + Math.random() * 260, 0, .09, 'sine', .1); },
       ronquido() { if (listo()) { nota(95, 0, .28, 'sawtooth', .05); nota(80, .3, .3, 'sawtooth', .04); } },
+      pedo() { if (listo()) { nota(150, 0, .16, 'sawtooth', .16); nota(105, .1, .24, 'sawtooth', .14); nota(80, .28, .18, 'sawtooth', .1); } },
+      aviso() { if (listo()) { nota(880, 0, .12, 'square', .1); nota(660, .14, .18, 'square', .1); } },
       golpe() { if (listo()) { nota(180, 0, .07, 'square', .14); nota(110, .05, .12, 'square', .1); } },
       mareo() { if (listo()) { nota(700, 0, .1, 'sine', .09); nota(520, .1, .1, 'sine', .09); nota(380, .2, .16, 'sine', .09); } },
+      alarma() { if (listo()) { [0, .28, .56].forEach(t => nota(880, t, .18, 'square', .16)); nota(1175, .84, .7, 'square', .18); } },
       salida() { if (listo()) { nota(523, 0, .1); nota(659, .1, .1); nota(784, .2, .16); } },
       gana() { if (listo()) { [523, 659, 784, 1047].forEach((f, i) => nota(f, i * .11, .22)); nota(1319, .46, .5, 'triangle', .26); nota(1047, .46, .5, 'sine', .14); } }
     };
@@ -400,7 +439,7 @@
   const botonSonido = () => '<button type="button" class="btn-sonido" data-action="sonido" aria-pressed="' + Sonido.activo + '">' + (Sonido.activo ? I.bell + '<span>Sonido activado</span>' : I.x + '<span>Sonido apagado</span>') + '</button>';
   function anunciar(salonId, alumnoId) {
     const q = bolsa[salonId] || []; const i = q.indexOf(alumnoId); if (i >= 0) q.splice(i, 1);
-    const a = S.alumno(alumnoId); const total = S.alumnos(salonId).length;
+    const a = S.alumno(alumnoId); const total = dentro(salonId).length;
     const nom = document.querySelector('.sorteo-nom'); if (!nom) return;
     nom.textContent = a.nombre; nom.classList.remove('sale'); void nom.offsetWidth; nom.classList.add('sale');
     document.querySelector('.sorteo-queda').textContent = q.length ? 'Faltan salir ' + q.length + ' de ' + total : 'Ya salieron todos. El siguiente empieza otra ronda.';
@@ -412,9 +451,10 @@
   }
   // Cuánto dura más o menos la carrera de patitos (lo elige el profesor y se recuerda)
   function duraPatos() { const n = Number(localStorage.getItem('notaclara.patos')); return [5, 10, 20, 40].includes(n) ? n : 5; }
+  function ganaUltimo() { return localStorage.getItem('notaclara.patos.gana') === 'ultimo'; }
   function sorteoCuerpo(salonId) {
     return modoSorteo === 'grupos' ? '<div class="bloque-grupos">' + escenaGrupos(salonId) + '</div>'
-      : '<div class="escena">' + escena(salonId) + '</div><button class="btn btn-link" data-action="sorteo-reiniciar" data-id="' + salonId + '">Empezar de nuevo con todos</button>';
+      : '<div class="escena">' + escena(salonId) + '</div><button class="btn btn-link" data-action="sorteo-reiniciar" data-id="' + salonId + '">Empezar de nuevo con todos</button>' + participantes(salonId);
   }
   // Pantalla completa del sorteo, para proyectarlo o usarlo en tablet echada
   const I_COMPLETA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
@@ -431,12 +471,127 @@
     } catch (e) { /* queda la versión que cubre la página */ }
   }
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement)) ponerCompleta(false); }));
-  function vSorteo(salon) {
-    const modos = [['rapido', 'Rápido'], ['ruleta', 'Ruleta'], ['patos', 'Patitos'], ['grupos', 'Grupos']];
-    return barra('Sorteo y grupos', '/salon/' + salon.id + '/alumnos') + '<main>' +
-      '<section class="bloque sorteo-zona"><div class="periodos" role="group" aria-label="Qué quiere hacer">' + modos.map(m =>
-        '<button type="button" data-action="modo-sorteo" data-id="' + salon.id + '" data-v="' + m[0] + '" aria-pressed="' + (modoSorteo === m[0]) + '">' + m[1] + '</button>').join('') + '</div>' +
-        '<div class="sorteo-cuerpo">' + sorteoCuerpo(salon.id) + '</div><div class="sorteo-pie">' + botonSonido() + botonCompleta(false) + '</div></section></main>';
+  const MODOS = { rapido: 'Sorteo rápido', ruleta: 'Ruleta', patos: 'Carrera de patitos', grupos: 'Formar grupos' };
+  function vHerramientas(salon) {
+    const base = '/salon/' + salon.id; const t = (href, emo, titulo, texto, k) => '<a class="tile tile-' + k + '" href="#' + base + href + '"><span class="tile-emo" aria-hidden="true">' + emo + '</span><strong>' + titulo + '</strong><small>' + texto + '</small></a>';
+    return barra('Herramientas adicionales', base + '/alumnos') + '<main><section class="bloque"><p class="ayuda">Para usar en clase con ' + esc(salon.nombre || 'este salón') + '. Todas se pueden poner en pantalla completa.</p><div class="tiles">' +
+      t('/sorteo/ruleta', '🎡', 'Ruleta', 'Gira y sale un alumno', 1) +
+      t('/sorteo/patos', '🦆', 'Carrera de patitos', 'Gana el primero o el último', 2) +
+      t('/sorteo/rapido', '⚡', 'Sorteo rápido', 'Un nombre al toque', 3) +
+      t('/sorteo/grupos', '👥', 'Formar grupos', 'Equipos al azar', 4) +
+      t('/ruido', '🔊', 'Ruidómetro', 'Semáforo de ruido', 5) +
+      t('/temporizador', '⏱️', 'Temporizador', 'Cuenta regresiva con alarma', 6) +
+      t('/dado', '🎲', 'Dado', 'Uno o dos dados', 7) + '</div></section></main>';
+  }
+  function vSorteo(salon, modo) {
+    if (!MODOS[modo]) return vHerramientas(salon);
+    modoSorteo = modo; corriendo = false;
+    return barra(MODOS[modo], '/salon/' + salon.id + '/herramientas') + '<main>' +
+      '<section class="bloque sorteo-zona"><div class="sorteo-cuerpo">' + sorteoCuerpo(salon.id) + '</div><div class="sorteo-pie">' + botonSonido() + botonCompleta(false) + '</div></section></main>';
+  }
+  /* ---------- Ruidómetro: mide el ruido del salón con el micrófono (nada se graba ni se envía) ---------- */
+  const ruido = { ctx: null, flujo: null, cuadro: 0, nivel: 0, veces: 0, desde: 0, contado: false, calma: 0, record: 0 };
+  const ruidoActivo = () => !!ruido.flujo;
+  const limiteRuido = () => { const n = Number(localStorage.getItem('notaclara.ruido')); return n >= 20 && n <= 95 ? n : 60; };
+  function pararRuido(pintar) {
+    cancelAnimationFrame(ruido.cuadro);
+    if (ruido.flujo) ruido.flujo.getTracks().forEach(t => t.stop());
+    if (ruido.ctx) { try { ruido.ctx.close(); } catch (e) { /* ya cerrado */ } }
+    ruido.flujo = null; ruido.ctx = null; ruido.nivel = 0;
+    if (pintar) pintarRuido(0, 'Medición detenida.');
+  }
+  const rmPos = (p, r) => { const g = Math.PI * (1 - p / 100); return (100 + r * Math.cos(g)).toFixed(1) + ' ' + (100 - r * Math.sin(g)).toFixed(1); };
+  function rmArcos(lim) {
+    const arco = (a, b, c) => '<path d="M' + rmPos(a, 80) + 'A80 80 0 0 1 ' + rmPos(b, 80) + '" stroke="' + c + '" stroke-width="16" fill="none"/>';
+    return arco(0, lim * .72, '#22C55E') + arco(lim * .72, lim, '#FACC15') + arco(lim, 100, '#EF4444') +
+      '<path d="M' + rmPos(lim, 66) + 'L' + rmPos(lim, 94) + '" stroke="#fff" stroke-width="3" stroke-linecap="round"/>';
+  }
+  const rmReloj = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function pintarRuido(nivel, texto) {
+    const caja = app.querySelector('.rm'); if (!caja) return;
+    const lim = limiteRuido(); const e = !ruidoActivo() ? 'espera' : nivel >= lim ? 'rojo' : nivel >= lim * .72 ? 'amarillo' : 'verde';
+    if (caja.dataset.e !== e) {
+      caja.dataset.e = e;
+      caja.querySelector('.rm-cara').textContent = e === 'rojo' ? '🙉' : e === 'amarillo' ? '😮' : e === 'verde' ? '😊' : '🎤';
+      caja.querySelector('.rm-txt').textContent = texto || (e === 'rojo' ? '¡Mucho ruido!' : e === 'amarillo' ? 'Está subiendo…' : e === 'verde' ? '¡Muy bien, así se trabaja!' : 'Toque «Empezar a medir»');
+    } else if (texto) caja.querySelector('.rm-txt').textContent = texto;
+    caja.querySelector('.rm-aguja').setAttribute('transform', 'rotate(' + (nivel * 1.8 - 90).toFixed(1) + ' 100 100)');
+    caja.querySelectorAll('.rm-ondas i').forEach((x, i) => { x.style.transform = 'scaleY(' + Math.max(.08, Math.min(1, nivel / 100 * (0.55 + ((i * 7) % 5) * .15))).toFixed(2) + ')'; });
+    if (ruidoActivo()) { const c = performance.now() - ruido.calma; if (c > ruido.record) ruido.record = c; caja.querySelector('.rm-calma').textContent = rmReloj(c); caja.querySelector('.rm-record').textContent = rmReloj(ruido.record); }
+    const b = app.querySelector('[data-action=ruido]'); if (b) b.textContent = ruidoActivo() ? 'Detener' : 'Empezar a medir';
+  }
+  function empezarRuido() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return pintarRuido(0, 'Este navegador no deja usar el micrófono aquí. Abra NotaClara desde su link normal (https).');
+    Sonido.preparar();
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(flujo => {
+      if (!app.querySelector('.rm')) { flujo.getTracks().forEach(t => t.stop()); return; }
+      ruido.flujo = flujo; ruido.ctx = new AC(); if (ruido.ctx.state === 'suspended') ruido.ctx.resume();
+      const an = ruido.ctx.createAnalyser(); an.fftSize = 1024; ruido.ctx.createMediaStreamSource(flujo).connect(an);
+      const datos = new Float32Array(an.fftSize); ruido.contado = false; ruido.desde = 0; ruido.calma = performance.now();
+      const paso = (t) => {
+        if (!ruido.flujo || !app.querySelector('.rm')) return pararRuido(false);
+        an.getFloatTimeDomainData(datos); let suma = 0; for (let i = 0; i < datos.length; i++) suma += datos[i] * datos[i];
+        const db = 20 * Math.log10(Math.sqrt(suma / datos.length) || 1e-7); const ahora = Math.max(0, Math.min(100, (db + 60) * 2)); // de -60 dB (silencio) a -10 dB (gritos)
+        ruido.nivel = ahora > ruido.nivel ? ruido.nivel * .6 + ahora * .4 : ruido.nivel * .92 + ahora * .08; // sube rápido, baja despacio
+        const lim = limiteRuido();
+        if (ruido.nivel >= lim) { if (!ruido.desde) ruido.desde = t; if (!ruido.contado && t - ruido.desde > 700) { ruido.contado = true; ruido.veces++; ruido.calma = t; const c = app.querySelector('.rm-veces'); if (c) c.textContent = ruido.veces; Sonido.aviso(); } }
+        else if (ruido.nivel < lim * .8) { ruido.desde = 0; ruido.contado = false; }
+        if (ruido.contado) ruido.calma = t;
+        pintarRuido(ruido.nivel); ruido.cuadro = requestAnimationFrame(paso);
+      };
+      pintarRuido(0); ruido.cuadro = requestAnimationFrame(paso);
+    }).catch(() => pintarRuido(0, 'Falta el permiso del micrófono. Actívelo en el navegador y vuelva a tocar «Empezar a medir».'));
+  }
+  function vRuido(salon) {
+    const lim = limiteRuido(); const dato = (cls, valor, nombre) => '<div class="rm-dato"><b class="' + cls + '">' + valor + '</b><small>' + nombre + '</small></div>';
+    return barra('Ruidómetro', '/salon/' + salon.id + '/herramientas') + '<main><section class="bloque sorteo-zona ruido-zona">' +
+      '<div class="rm" data-e="espera" aria-live="polite"><div class="rm-medidor">' +
+        '<svg viewBox="0 0 200 112" aria-hidden="true"><path d="M' + rmPos(0, 80) + 'A80 80 0 0 1 ' + rmPos(100, 80) + '" stroke="rgba(255,255,255,.12)" stroke-width="22" fill="none" stroke-linecap="round"/><g class="rm-arcos">' + rmArcos(lim) + '</g>' +
+        '<g class="rm-aguja" transform="rotate(-90 100 100)"><path d="M96.5 100L100 30L103.5 100Z" fill="#fff"/></g><circle cx="100" cy="100" r="9" fill="#fff"/><circle cx="100" cy="100" r="4" fill="#0f172a"/></svg>' +
+        '<div class="rm-cara" aria-hidden="true">🎤</div></div>' +
+        '<p class="rm-txt">Toque «Empezar a medir»</p>' +
+        '<div class="rm-ondas" aria-hidden="true">' + '<i></i>'.repeat(15) + '</div>' +
+        '<div class="rm-datos">' + dato('rm-calma', '0:00', 'Tiempo en calma') + dato('rm-record', rmReloj(ruido.record), 'Récord de hoy') + dato('rm-veces', ruido.veces, 'Veces en rojo') + '</div></div>' +
+      '<button class="btn btn-pri" data-action="ruido">Empezar a medir</button>' +
+      '<label class="campo ruido-limite"><span>Cuánto ruido se permite (la rayita blanca)</span><input type="range" min="20" max="95" step="1" value="' + lim + '" data-ruido-limite aria-label="Límite de ruido"></label>' +
+      '<p class="ayuda no-completa">Ponga la pantalla donde la clase la vea. Mueva la rayita hasta que el trabajo normal del salón quede en verde. El reto: ¿cuánto tiempo aguantan en calma? El sonido no se graba ni se envía.</p>' +
+      '<div class="sorteo-pie"><button type="button" class="btn-sonido" data-action="ruido-cero">Empezar de cero</button>' + botonSonido() + botonCompleta(false) + '</div></section></main>';
+  }
+  /* ---------- Dado ---------- */
+  const PUNTOS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const caraDado = (n) => '<div class="dado" data-n="' + n + '">' + Array.from({ length: 9 }, (_, i) => '<i' + (PUNTOS[n].includes(i) ? ' class="p"' : '') + '></i>').join('') + '</div>';
+  const cuantosDados = () => localStorage.getItem('notaclara.dados') === '2' ? 2 : 1;
+  let lanzando = false;
+  function vDado(salon) {
+    const n = cuantosDados(); lanzando = false;
+    return barra('Dado', '/salon/' + salon.id + '/herramientas') + '<main><section class="bloque sorteo-zona herr-zona">' +
+      '<div class="dados" aria-hidden="true">' + caraDado(5) + (n === 2 ? caraDado(2) : '') + '</div><p class="dado-suma" aria-live="polite">Toque «Lanzar»</p>' +
+      '<button class="btn btn-pri" data-action="lanzar">' + I.dado + ' Lanzar</button>' +
+      '<div class="dura" role="group" aria-label="Cuántos dados">' + [1, 2].map(k => '<button type="button" data-action="cuantos-dados" data-v="' + k + '" aria-pressed="' + (n === k) + '">' + (k === 1 ? '1 dado' : '2 dados') + '</button>').join('') + '</div>' +
+      '<div class="sorteo-pie">' + botonSonido() + botonCompleta(false) + '</div></section></main>';
+  }
+  /* ---------- Temporizador ---------- */
+  const tempo = { total: 300, queda: 300, fin: 0, iv: 0 };
+  const tempoTexto = (s) => { s = Math.ceil(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function pausarTempo() { if (tempo.iv) { clearInterval(tempo.iv); tempo.iv = 0; tempo.queda = Math.max(0, (tempo.fin - Date.now()) / 1000); } }
+  function pintarTempo() {
+    const caja = app.querySelector('.tp'); if (!caja) return;
+    const f = tempo.total ? tempo.queda / tempo.total : 0;
+    caja.dataset.e = tempo.queda <= 0 ? 'fin' : tempo.queda <= Math.min(10, tempo.total * .2) ? 'poco' : 'bien';
+    caja.querySelector('.tp-num').textContent = tempo.queda <= 0 ? '¡Tiempo!' : tempoTexto(tempo.queda);
+    caja.querySelector('.tp-aro').style.strokeDashoffset = (565.5 * (1 - f)).toFixed(1);
+    const b = app.querySelector('[data-action=tempo-ir]'); if (b) b.textContent = tempo.iv ? 'Pausar' : tempo.queda <= 0 ? 'Otra vez' : tempo.queda < tempo.total ? 'Seguir' : 'Empezar';
+  }
+  function vTempo(salon) {
+    const ch = (min) => '<button type="button" data-action="tempo-min" data-v="' + min + '" aria-pressed="' + (tempo.total === min * 60) + '">' + min + ' min</button>';
+    setTimeout(pintarTempo, 0);
+    return barra('Temporizador', '/salon/' + salon.id + '/herramientas') + '<main><section class="bloque sorteo-zona herr-zona">' +
+      '<div class="tp" data-e="bien"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="12"/><circle class="tp-aro" cx="100" cy="100" r="90" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="565.5" transform="rotate(-90 100 100)"/></svg><p class="tp-num" role="timer">' + tempoTexto(tempo.queda) + '</p></div>' +
+      '<div class="tp-botones"><button class="btn btn-pri" data-action="tempo-ir">Empezar</button><button class="btn btn-sec" data-action="tempo-reset">Reiniciar</button></div>' +
+      '<div class="dura tp-min" role="group" aria-label="Cuántos minutos">' + [1, 2, 3, 5, 10, 15, 20, 30].map(ch).join('') + '</div>' +
+      '<div class="dura tp-ajuste" role="group" aria-label="Ajustar"><button type="button" data-action="tempo-mas" data-v="-30">− 30 s</button><button type="button" data-action="tempo-mas" data-v="30">+ 30 s</button></div>' +
+      '<div class="sorteo-pie">' + botonSonido() + botonCompleta(false) + '</div></section></main>';
   }
   function vAlumnosNuevo(salon) {
     return barra('Agregar alumnos', '/salon/' + salon.id + '/alumnos') + '<main><form data-form="alumnos-nuevo" data-salon="' + salon.id + '" novalidate>' +
@@ -642,13 +797,13 @@
   /* ---------- Rutas ---------- */
   function render() {
     document.documentElement.classList.remove('con-completa');
-    pararDictado();
+    pararDictado(); pararRuido(false); pausarTempo();
     const r = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
     if (r[0] === 'simular') { r[1] === 'salir' ? S.salirSimulacion() : S.simulando && r[1] ? S.simularRol(r[1]) : S.simular(r[1]); return ir(r[1] === 'salir' || r[1] === 'familia' ? '/' : '/salones'); }
     let cinta = document.getElementById('cinta-sim');
     if (S.simulando && !cinta) { cinta = document.createElement('div'); cinta.id = 'cinta-sim'; cinta.className = 'cinta-sim'; document.body.appendChild(cinta); }
     if (cinta) { cinta.hidden = !S.simulando; cinta.innerHTML = S.simulando ? '<span>Simulación: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a>' : ''; }
-    const ses = S.sesion; let html, despues;
+    const ses = S.sesion; let html, despues; document.documentElement.dataset.rol = ses ? ses.rol : '';
     if (!ses) {
       html = r[0] === RA.slice(1) ? vAdminEntrada() : vEntrada(r[1]);
     } else if (ses.rol === 'admin') {
@@ -659,7 +814,7 @@
       if (salon && salon.profesorId === ses.id) {
         html = r[2] === 'notas' ? vNotas(salon) : r[2] === 'asistencia' ? vAsistencia(salon, r[3])
           : r[2] === 'alumnos-nuevo' ? vAlumnosNuevo(salon) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
-          : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'sorteo' ? vSorteo(salon) : vAlumnos(salon);
+          : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : vAlumnos(salon);
       } else if (r[0] === 'salon-nuevo') html = vSalonNuevo();
       else if (r[0] === 'ajustes') html = vAjustes();
       else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
@@ -901,6 +1056,29 @@
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
+    'cuantos-dados'(b) { if (lanzando) return; localStorage.setItem('notaclara.dados', b.dataset.v); const c = app.querySelector('.dados'); c.innerHTML = caraDado(5) + (b.dataset.v === '2' ? caraDado(2) : ''); b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); app.querySelector('.dado-suma').textContent = 'Toque «Lanzar»'; },
+    'lanzar'() {
+      if (lanzando) return; Sonido.preparar(); const c = app.querySelector('.dados'); const n = cuantosDados(); const azar = () => 1 + Math.floor(Math.random() * 6);
+      const poner = () => { const v = Array.from({ length: n }, azar); c.innerHTML = v.map(caraDado).join(''); return v; };
+      const fin = () => { lanzando = false; if (!document.body.contains(c)) return; c.classList.remove('rodando'); const v = poner(); app.querySelector('.dado-suma').textContent = n === 2 ? v[0] + ' + ' + v[1] + ' = ' + (v[0] + v[1]) : 'Salió el ' + v[0]; Sonido.salida(); };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return fin();
+      lanzando = true; c.classList.add('rodando'); app.querySelector('.dado-suma').textContent = '…'; let k = 0;
+      const paso = () => { if (!document.body.contains(c)) { lanzando = false; return; } if (++k > 9) return fin(); poner(); Sonido.tic(); setTimeout(paso, 60 + k * 14); }; paso();
+    },
+    'tempo-ir'() {
+      Sonido.preparar();
+      if (tempo.iv) { pausarTempo(); return pintarTempo(); }
+      if (tempo.queda <= 0) tempo.queda = tempo.total;
+      tempo.fin = Date.now() + tempo.queda * 1000;
+      tempo.iv = setInterval(() => { tempo.queda = Math.max(0, (tempo.fin - Date.now()) / 1000); if (tempo.queda <= 0) { clearInterval(tempo.iv); tempo.iv = 0; Sonido.alarma(); } pintarTempo(); }, 200);
+      pintarTempo();
+    },
+    'tempo-reset'() { pausarTempo(); tempo.queda = tempo.total; pintarTempo(); },
+    'tempo-min'(b) { pausarTempo(); tempo.total = tempo.queda = Number(b.dataset.v) * 60; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); pintarTempo(); },
+    'tempo-mas'(b) { const d = Number(b.dataset.v); const era = !!tempo.iv; tempo.queda = Math.max(0, (era ? (tempo.fin - Date.now()) / 1000 : tempo.queda) + d); tempo.total = Math.max(30, tempo.total + d, tempo.queda); if (era) tempo.fin = Date.now() + tempo.queda * 1000; app.querySelectorAll('.tp-min button').forEach(x => x.setAttribute('aria-pressed', tempo.total === Number(x.dataset.v) * 60)); pintarTempo(); },
+    'gana-patos'(b) { if (corriendo) return; localStorage.setItem('notaclara.patos.gana', b.dataset.v); document.querySelector('.escena').innerHTML = escena(b.dataset.id); },
+    'ruido'(b) { ruidoActivo() ? pararRuido(true) : empezarRuido(); },
+    'ruido-cero'() { ruido.veces = 0; ruido.record = 0; ruido.calma = performance.now(); ['.rm-veces', '0', '.rm-record', '0:00', '.rm-calma', '0:00'].forEach((x, i, l) => { if (i % 2 === 0) { const c = app.querySelector(x); if (c) c.textContent = l[i + 1]; } }); },
     'dura-patos'(b) { if (corriendo) return; localStorage.setItem('notaclara.patos', b.dataset.v); b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
     'completa'(b) { ponerCompleta(b.getAttribute('aria-pressed') !== 'true'); },
     'borrar-prof'(b) {
@@ -944,7 +1122,14 @@
       b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
       document.querySelector('.sorteo-cuerpo').innerHTML = sorteoCuerpo(b.dataset.id);
     },
-    'sorteo-reiniciar'(b) { if (corriendo) return; delete bolsa[b.dataset.id]; document.querySelector('.escena').innerHTML = escena(b.dataset.id); },
+    'sorteo-reiniciar'(b) { if (corriendo) return; delete bolsa[b.dataset.id]; delete fuera[b.dataset.id]; document.querySelector('.sorteo-cuerpo').innerHTML = sorteoCuerpo(b.dataset.id); },
+    'participa'(b) {
+      if (corriendo) return; const id = b.dataset.id; const al = b.dataset.al; const f = fuera[id] || (fuera[id] = new Set());
+      if (f.has(al)) { f.delete(al); if (bolsa[id] && !bolsa[id].includes(al)) bolsa[id].push(al); }
+      else { f.add(al); if (bolsa[id]) bolsa[id] = bolsa[id].filter(x => x !== al); }
+      b.setAttribute('aria-pressed', !f.has(al)); b.closest('details').querySelector('summary').textContent = textoQuienes(id);
+      document.querySelector('.escena').innerHTML = escena(id);
+    },
     'sonido'(b) { Sonido.cambiar(); b.outerHTML = botonSonido(); },
     'sortear'(b) { Sonido.preparar(); const q = restantes(b.dataset.id); if (!q.length) return; anunciar(b.dataset.id, q[Math.floor(Math.random() * q.length)]); },
     'girar'(b) {
@@ -965,8 +1150,10 @@
       if (caja.querySelector('.sorteo.gano')) caja.innerHTML = escena(id);
       const carriles = [...caja.querySelectorAll('.carril')]; if (!carriles.length) return;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || carriles.length === 1) { const c = carriles[Math.floor(Math.random() * carriles.length)]; c.classList.add('gana'); return anunciar(id, c.dataset.al); }
-      corriendo = true; caja.querySelector('[data-action=carrera]').disabled = true; caja.querySelector('.sorteo-nom').textContent = '¡Vamos, patitos!'; caja.querySelector('.rio').classList.add('en-carrera');
-      const pista = carriles[0].querySelector('.pista'); const meta = pista.clientWidth - 38; const base = meta / (duraPatos() * 1.3);
+      corriendo = true; caja.querySelector('[data-action=carrera]').disabled = true; caja.querySelector('.sorteo-nom').textContent = ganaUltimo() ? '¡Gana el último en llegar!' : '¡Vamos, patitos!'; caja.querySelector('.rio').classList.add('en-carrera');
+      const pista = carriles[0].querySelector('.pista'); const ultimo = ganaUltimo(); let llegados = 0;
+      const meta = pista.clientWidth - 38; const base = meta / (duraPatos() * 1.3) * (ultimo ? 1.8 : 1);
+      const pTurbo = .5 / (carriles.length * Math.max(4, duraPatos() * 1.5)); // más o menos un turbo cada dos carreras
       const ps = carriles.map((c, i) => ({ c, i, el: c.querySelector('.nada'), x: 0, v: base, cambio: 0, hasta: 0 })); let antes = performance.now(); let plop = antes + 400; Sonido.salida();
       const t0 = antes; caja.querySelectorAll('.rio-ganador').forEach(x => x.remove());
       // Percances al azar para que la carrera sea divertida: dormirse, desmayarse, frenar o empujar al de al lado
@@ -987,12 +1174,13 @@
         const dt = Math.min(1000, t - antes) / 1000; antes = t; let gana = null;
         ps.forEach(p => {
           if (p.hasta && t > p.hasta) { p.hasta = 0; p.el.className = 'nada'; delete p.el.dataset.e; }
-          if (t > p.cambio) { p.v = base * (.35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; if (!p.hasta && t - t0 > 900 && p.x < meta * .8 && Math.random() < .07) percance(p, t); }
-          p.x = Math.min(meta, p.x + p.v * dt); p.el.style.transform = 'translateX(' + p.x.toFixed(1) + 'px)'; if (p.x >= meta && !gana) gana = p; });
+          if (t > p.cambio) { p.v = base * (.35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; if (!p.hasta && !p.fin && t - t0 > 900 && p.x < meta * .8) { const r = Math.random(); if (r < .07) percance(p, t); else if (r < .07 + pTurbo) { p.v = base * 3.4; p.cambio = t + 950; globo(p, 'turbo', '💨', 950, t, false); Sonido.pedo(); } } }
+          p.x = Math.min(meta, p.x + p.v * dt); p.el.style.transform = 'translateX(' + p.x.toFixed(1) + 'px)';
+          if (p.x >= meta && !p.fin) { p.fin = ++llegados; if (!ultimo) { if (!gana) gana = p; } else { p.c.classList.add('llego'); if (llegados === ps.length) gana = p; } } });
         if (!gana) { if (t > plop) { Sonido.chapoteo(); plop = t + 170 + Math.random() * 260; } return requestAnimationFrame(paso); }
-        corriendo = false; caja.querySelector('.rio').classList.remove('en-carrera'); gana.c.classList.add('gana'); anunciar(id, gana.c.dataset.al);
+        corriendo = false; caja.querySelector('.rio').classList.remove('en-carrera'); gana.c.classList.remove('llego'); gana.c.classList.add('gana'); anunciar(id, gana.c.dataset.al);
         ps.forEach(p => { p.el.className = 'nada'; delete p.el.dataset.e; });
-        caja.querySelector('.rio').insertAdjacentHTML('beforeend', '<div class="rio-ganador"><small>¡Ganó!</small><b>' + esc(S.alumno(gana.c.dataset.al).nombre) + '</b></div>');
+        caja.querySelector('.rio').insertAdjacentHTML('beforeend', '<div class="rio-ganador"><small>' + (ultimo ? '¡Llegó último y ganó!' : '¡Ganó!') + '</small><b>' + esc(S.alumno(gana.c.dataset.al).nombre) + '</b></div>');
         const bt = caja.querySelector('[data-action=carrera]'); if (bt) { bt.disabled = false; bt.lastChild.textContent = ' Otra carrera'; }
       };
       requestAnimationFrame(paso);
@@ -1060,6 +1248,7 @@
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.matches('[data-buscar]')) filtrar(t);
+    if (t.matches('[data-ruido-limite]')) { localStorage.setItem('notaclara.ruido', t.value); const m = app.querySelector('.rm-arcos'); if (m) m.innerHTML = rmArcos(Number(t.value)); }
     if (t.closest('form[data-form=admin-nuevo]')) {
       const u = t.form.elements.email;
       if (t === u) u.dataset.tocado = '1';
