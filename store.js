@@ -18,13 +18,13 @@
   };
 
   const vacio = () => ({
-    admins: [{ id: 'admin', email: 'admin@notaclara.pe', clave: 'admin123' }], profesores: [], salones: [], alumnos: [], actividades: [],
+    admins: [], profesores: [], salones: [], alumnos: [], actividades: [],
     notas: {}, asistencia: {}, novedades: [], avisos: [],
     escala: { AD: 18, A: 14, B: 11 },
     sesion: null
   });
 
-  const N = window.Nube; const DOM = '@familia.notaclara.app'; // las familias entran con usuario; por dentro es un correo
+  const N = window.Nube; const DOMP = '@profesor.notaclara.app'; const DOM = '@familia.notaclara.app'; // las familias entran con usuario; por dentro es un correo
   let db, cambios = 0;
   function nuevoLocal() { db = vacio(); sembrar(); db.avisos.push({ id: 'demo-av-0', salonId: 'demo-salon', tipo: 'Práctica calificada', nombre: 'Ecuaciones', fecha: diasAtras(-3), creado: Date.now() }); return db; }
   try { db = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { db = null; }
@@ -405,6 +405,8 @@
     get enNube() { return !!(db.sesion && db.sesion.nube); },
     get pendiente() { return !!db.pend; },
     get estadoNube() { return estadoNube; },
+    claveNueva() { return crearClave(); },
+    usuarioDe(p) { return p.email.slice(-DOMP.length) === DOMP ? p.email.slice(0, -DOMP.length) : p.email; },
     // Resumen para el administrador: cuentas y gasto aproximado de hoy frente al límite gratis de Firebase
     usoHoy() {
       const d = S.hoyReal(); const r = { profesores: db.profesores.length, salones: 0, alumnos: 0, guardados: 0, lecturas: 0, limiteGuardados: 20000, limiteLecturas: 50000 };
@@ -428,11 +430,11 @@
       db.sesion = { rol: 'admin', id: a.id }; guardar(); return { ok: true };
     },
     profesores() { return db.profesores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); },
-    crearProfesor(nombre, email) {
-      email = email.trim().toLowerCase();
+    crearProfesor(nombre, email, claveDada) {
+      email = email.trim().toLowerCase(); if (email.indexOf('@') < 0) email += DOMP;
       if (db.profesores.some(p => p.email === email)) return { error: 'Ya existe una cuenta con ese correo.' };
       if (adminNube()) return intento(async () => {
-        const clave = claveLarga(); const t = await fichaSesion(); const r = await N.crear(email, clave);
+        const clave = claveDada || claveLarga(); const t = await fichaSesion(); const r = await N.crear(email, clave);
         await N.escribir(t, 'profesores/' + r.uid, { nombre: nombre.trim(), email, activo: true, clave, json: '{}' });
         db.profesores.push({ id: r.uid, nombre: nombre.trim(), email, clave, activo: true, cuenta: { salones: 0, alumnos: 0 } }); guardarLocal();
         return { ok: true, id: r.uid };
@@ -449,6 +451,7 @@
           await N.escribir(await fichaSesion(), 'profesores/' + id, { clave: nueva }); p.clave = nueva; guardarLocal(); return { ok: true };
         } catch (e) {
           if (e && e.red) return { error: N.mensaje(e) };
+          if (p.email.slice(-DOMP.length) === DOMP) return { cambiada: true };
           try { await N.correoParaClave(p.email); return { correo: true }; } catch (e2) { return { error: N.mensaje(e2) }; }
         }
       })();
@@ -481,6 +484,7 @@
       a.clave = nueva.trim().toLowerCase(); guardar(); return { ok: true };
     },
     entrarProfesor(email, clave) {
+      email = email.trim().toLowerCase(); if (email.indexOf('@') < 0) email += DOMP;
       if (email.trim().toLowerCase() === SIM_CORREO && !db.hoySim) simular();
       const p = db.profesores.find(x => x.email === email.trim().toLowerCase() && x.clave === clave);
       if (!p) return entrarProfesorNube(email.trim().toLowerCase(), clave);

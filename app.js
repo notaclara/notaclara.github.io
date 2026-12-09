@@ -162,9 +162,9 @@
             campo('clave', 'Contraseña', 'text', 'autocapitalize="none" autocomplete="current-password"') +
             '<p class="error" role="alert" hidden></p>' +
             '<button class="btn btn-pri" type="submit">Ver las notas de mi hijo</button></form>' +
-          '<button class="btn btn-link" data-action="demo-familia">Probar con un alumno de ejemplo</button>'
+          ''
         : '<form data-form="entrar-profesor" novalidate>' +
-            campo('email', 'Correo', 'email', 'autocomplete="email"') +
+            campo('email', 'Usuario o correo', 'text', 'autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"') +
             campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
             '<p class="error" role="alert" hidden></p>' +
             '<button class="btn btn-pri" type="submit">Entrar</button></form>' +
@@ -186,16 +186,16 @@
   /* ---------- Administrador (quien vende NotaClara) ---------- */
   function vAdminEntrada() {
     return '<div class="portada"><img src="icon.svg" alt="" width="72" height="72"><strong>NotaClara</strong><span>Administración</span></div><main class="entrada">' +
-      '<form data-form="admin-entrar" novalidate>' + campo('email', 'Correo', 'email', 'autocomplete="email"') + campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
+      '<form data-form="admin-entrar" novalidate>' + campo('email', 'Correo', 'email', 'autocapitalize="none" autocomplete="email"') + campo('clave', 'Contraseña', 'password', 'autocomplete="current-password"') +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Entrar</button></form>' +
-      '<button class="btn btn-link" data-action="demo-admin">Entrar como administrador de prueba</button><a class="btn btn-link" href="#/">Volver</a></main>';
+      '<a class="btn btn-link" href="#/">Volver</a></main>';
   }
   function vAdmin() {
     const ps = S.profesores();
     return barra('Profesores', null, '<button class="icon-btn" data-action="salir" aria-label="Cerrar sesión">' + I.out + '</button>') + '<main>' +
       '<p class="ayuda">Aquí usted crea las cuentas de los profesores. Nadie más puede crear una.</p>' +
       (ps.length ? '<ul class="lista">' + ps.map((p, i) => { const d = S.datosProfesor(p.id);
-        return '<li><a class="fila" href="#/admin/prof/' + p.id + '">' + avatar(p.nombre.replace(/^Prof\.?\s*/i, ''), i) + '<span class="fila-txt"><strong>' + esc(p.nombre) + '</strong><small>' + esc(p.email) + '</small><small>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</small></span>' +
+        return '<li><a class="fila" href="#/admin/prof/' + p.id + '">' + avatar(p.nombre.replace(/^Prof\.?\s*/i, ''), i) + '<span class="fila-txt"><strong>' + esc(p.nombre) + '</strong><small>' + esc(S.usuarioDe(p)) + '</small><small>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</small></span>' +
           '<span class="chip ' + (p.activo === false ? 'chip-C' : 'chip-A') + '"><b>' + (p.activo === false ? 'Suspendida' : 'Activa') + '</b></span></a></li>'; }).join('') + '</ul>'
         : vacio('Aún no hay profesores', 'Cree la cuenta del primer profesor que le compre NotaClara.')) +
       '<a class="btn btn-pri" href="#/admin/nuevo">' + I.plus + ' Nuevo profesor</a>' + (S.enNube ? vUso() + formClave() + '<p class="ayuda">Si acaba de entrar, puede dejar vacía la contraseña actual.</p>' : '') + '</main>';
@@ -214,18 +214,21 @@
   }
   function vAdminNuevo() {
     return barra('Nuevo profesor', '/admin') + '<main><form data-form="admin-nuevo" novalidate>' +
-      campo('nombre', 'Nombre del profesor', 'text', 'placeholder="Prof. Juan Quispe"') + campo('email', 'Correo del profesor', 'email', '') +
-      '<p class="ayuda">La contraseña se crea sola. Después el profesor puede cambiarla.</p>' +
+      campo('nombre', 'Nombre del profesor', 'text', 'placeholder="Prof. Juan Quispe"') +
+      campo('email', 'Usuario para entrar', 'text', 'autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="juan.quispe"') +
+      '<p class="ayuda">Se arma solo con el nombre; puede cambiarlo. Si pone el correo real del profesor, también sirve como usuario.</p>' +
+      campo('clave', 'Contraseña inicial (mínimo 6)', 'text', 'autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(S.claveNueva()) + '"') +
+      '<p class="ayuda">El profesor la cambia después en Ajustes. Mejor una que no se adivine con solo saber su nombre.</p>' +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Crear cuenta</button></form></main>';
   }
   function mensajeProfesor(p) {
-    return 'Hola, ' + p.nombre + '. Ya tiene su cuenta de NotaClara.\n\nEntre a: ' + location.origin + location.pathname + '\nCorreo: ' + p.email + '\nContraseña: ' + p.clave + '\n\nPuede cambiar la contraseña en Ajustes.';
+    return 'Hola, ' + p.nombre + '. Ya tiene su cuenta de NotaClara.\n\nEntre a: ' + location.origin + location.pathname + '\nUsuario: ' + S.usuarioDe(p) + '\nContraseña: ' + p.clave + '\n\nPuede cambiar la contraseña en Ajustes.';
   }
   function vAdminProf(p) {
     const d = S.datosProfesor(p.id); const act = p.activo !== false;
     return barra(p.nombre, '/admin') + '<main>' +
       '<section class="bloque"><div class="resumen"><span class="chip ' + (act ? 'chip-A' : 'chip-C') + '"><b>' + (act ? 'Activa' : 'Suspendida') + '</b></span><span>' + plural(d.salones, 'salón', 'salones') + ' · ' + plural(d.alumnos, 'alumno', 'alumnos') + '</span></div></section>' +
-      '<section class="bloque"><h2>Acceso del profesor</h2><dl class="acceso"><div><dt>Correo</dt><dd>' + esc(p.email) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(p.clave || 'El profesor la cambió') + '</dd></div></dl>' +
+      '<section class="bloque"><h2>Acceso del profesor</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(S.usuarioDe(p)) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(p.clave || 'El profesor la cambió') + '</dd></div></dl>' +
       '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeProfesor(p)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
       '<button class="btn btn-sec" data-action="copiar-prof" data-id="' + p.id + '">' + I.copy + ' Copiar</button></div>' +
       '<button class="btn btn-link" data-action="clave-prof" data-id="' + p.id + '">Crear una contraseña nueva</button></section>' +
@@ -784,8 +787,10 @@
     async 'admin-entrar'(f, d) { const r = await S.entrarAdmin(d.email, d.clave); r.error ? error(f, r.error) : ir('/admin'); },
     async 'admin-nuevo'(f, d) {
       if (!d.nombre.trim()) return error(f, 'Escriba el nombre del profesor.');
-      if (!/^\S+@\S+\.\S+$/.test(d.email)) return error(f, 'Escriba un correo válido.');
-      const r = await S.crearProfesor(d.nombre, d.email); if (r.error) return error(f, r.error);
+      d.email = d.email.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(d.email) && !/^[a-z0-9][a-z0-9._-]{2,}$/.test(d.email)) return error(f, 'El usuario va en minúsculas, sin espacios ni tildes. Ejemplo: juan.quispe');
+      if ((d.clave || '').trim().length < 6) return error(f, 'La contraseña debe tener al menos 6 caracteres.');
+      const r = await S.crearProfesor(d.nombre, d.email, d.clave.trim()); if (r.error) return error(f, r.error);
       toast('Cuenta creada'); ir('/admin/prof/' + r.id);
     },
     async 'clave'(f, d) {
@@ -855,7 +860,7 @@
     'tema'(b) { localStorage.setItem('notaclara.tema', b.dataset.v); document.documentElement.dataset.tema = b.dataset.v; render(); },
     'cerrar-noti'(b) { b.closest('.noti').classList.add('fuera'); },
     'copiar-prof'(b) { (navigator.clipboard ? navigator.clipboard.writeText(mensajeProfesor(S.profesor(b.dataset.id))) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('No se pudo copiar. Use el botón de WhatsApp.')); },
-    'clave-prof'(b) { if (confirm('La contraseña actual del profesor dejará de funcionar. ¿Crear una nueva?')) { ocupar(b, S.claveProfesor(b.dataset.id)).then(r => { toast(r && r.error ? r.error : r && r.correo ? 'El profesor ya había cambiado su contraseña. Le enviamos un correo para que cree otra.' : 'Contraseña nueva creada'); render(); }); } },
+    'clave-prof'(b) { if (confirm('La contraseña actual del profesor dejará de funcionar. ¿Crear una nueva?')) { ocupar(b, S.claveProfesor(b.dataset.id)).then(r => { toast(r && r.error ? r.error : r && r.correo ? 'El profesor ya había cambiado su contraseña. Le enviamos un correo para que cree otra.' : r && r.cambiada ? 'El profesor ya cambió su contraseña y su usuario no es un correo: no se puede crear otra desde aquí.' : 'Contraseña nueva creada'); render(); }); } },
     'activar-prof'(b) { const si = b.dataset.v === '1'; if (si || confirm('El profesor no podrá entrar hasta que reactive la cuenta. ¿Suspender?')) { ocupar(b, S.activarProfesor(b.dataset.id, si)).then(r => { toast(r && r.error ? r.error : si ? 'Cuenta reactivada' : 'Cuenta suspendida'); render(); }); } },
     'excel'(b) {
       const salon = S.salon(b.dataset.id); const als = S.alumnos(salon.id); const todas = S.actividades(salon.id, true).slice().reverse(); const hojas = [];
@@ -979,6 +984,11 @@
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.matches('[data-buscar]')) filtrar(t);
+    if (t.closest('form[data-form=admin-nuevo]')) {
+      const u = t.form.elements.email;
+      if (t === u) u.dataset.tocado = '1';
+      else if (t.name === 'nombre' && !u.dataset.tocado) u.value = t.value.replace(/^\s*prof(esora?|\.)?\s+/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).slice(0, 2).join('.');
+    }
     if (t.name === 'lista') { const c = t.form.querySelector('.cuenta-al'); if (c) c.textContent = plural(t.value.split('\n').filter(l => l.trim()).length, 'alumno', 'alumnos'); }
     if (t.matches('[data-relleno]')) t.value = t.value.replace(/\D/g, '');
     if (t.classList.contains('in-nota')) {
