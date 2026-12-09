@@ -961,3 +961,19 @@ html[data-rol="familia"] body { font-size: 19px; }
 .herr-zona.completa .tp { width: min(90vw, 62vh); }
 .herr-zona.completa .tp-num { font-size: clamp(3rem, 15vh, 8rem); }
 @media (prefers-reduced-motion: reduce) { .dados.rodando .dado, .tp[data-e="fin"] { animation: none; } }
+
+/* ---------- Patitos: orden de llegada con medallas ---------- */
+.puesto { position: absolute; right: -9px; top: 50%; z-index: 3; min-width: 22px; height: 22px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; font-size: .78rem; font-weight: 800; line-height: 1; color: #fff; background: #0f172a; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(15, 23, 42, .4); transform: translate(50%, -50%); animation: puesto-entra .3s cubic-bezier(.2, 1.6, .4, 1) both; }
+.puesto-1 { background: linear-gradient(145deg, #FDE68A, #F59E0B); color: #0f172a; min-width: 26px; height: 26px; }
+.puesto-2 { background: linear-gradient(145deg, #F8FAFC, #94A3B8); color: #0f172a; }
+.puesto-3 { background: linear-gradient(145deg, #FDBA74, #B45309); color: #0f172a; }
+@keyframes puesto-entra { from { transform: translate(50%, -50%) scale(0); } to { transform: translate(50%, -50%) scale(1); } }
+.carril.llego .puesto { opacity: 1; }
+.rio-ganador { animation: gana-entra .5s cubic-bezier(.2, 1.4, .4, 1) both, gana-sale .45s ease-in 2.8s forwards; }
+@keyframes gana-sale { to { opacity: 0; transform: translate(-50%, -50%) scale(.9); visibility: hidden; } }
+@media (orientation: landscape) and (min-width: 800px) { .sorteo-zona.completa .puesto { height: 16px; min-width: 18px; font-size: .68rem; border-width: 1px; } .sorteo-zona.completa .puesto-1 { height: 18px; min-width: 20px; } }
+
+.quienes-mas { display: flex; gap: 8px; margin: 4px 0 10px; }
+.quienes-mas input { flex: 1; min-width: 0; min-height: 46px; padding: 8px 14px; border-radius: 14px; border: 2px solid #cbd5e1; background: #fff; color: #0f172a; font: inherit; }
+.quienes-mas input:focus { outline: none; border-color: #1e3a8a; }
+.quienes-mas .btn { flex: none; width: auto; min-height: 46px; padding: 8px 18px; }

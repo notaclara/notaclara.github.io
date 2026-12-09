@@ -331,18 +331,22 @@
   // ---- sorteos: rápido, ruleta y carrera de patitos
   const cortoAl = (n) => { const p = n.split(','); const ap = (p[0] || '').trim(); return p[1] ? p[1].trim().split(/\s+/)[0] + ' ' + ap.charAt(0) + '.' : ap; };
   const fuera = {}; // alumnos que el profesor quitó del sorteo (faltaron, ya participaron…), por salón
-  const dentro = (salonId) => S.alumnos(salonId).filter(a => !(fuera[salonId] && fuera[salonId].has(a.id))).map(a => a.id);
+  const invitados = {}; // nombres que el profesor suma solo para el sorteo (no son alumnos del registro)
+  const gente = (salonId) => S.alumnos(salonId).concat(invitados[salonId] || []);
+  const nomDe = (id) => { const a = S.alumno(id); if (a) return a.nombre; for (const k in invitados) { const x = invitados[k].find(y => y.id === id); if (x) return x.nombre; } return ''; };
+  const dentro = (salonId) => gente(salonId).filter(a => !(fuera[salonId] && fuera[salonId].has(a.id))).map(a => a.id);
   const restantes = (salonId) => { let q = bolsa[salonId]; if (!q || !q.length) q = bolsa[salonId] = dentro(salonId); return q; };
-  const textoQuienes = (salonId) => 'Quiénes participan: ' + dentro(salonId).length + ' de ' + S.alumnos(salonId).length;
+  const textoQuienes = (salonId) => 'Quitar o agregar participantes · ' + dentro(salonId).length + ' de ' + gente(salonId).length;
   function participantes(salonId) {
     const cortos = cortosDe(salonId);
-    return '<details class="quienes"><summary>' + textoQuienes(salonId) + '</summary><p class="ayuda">Toque un nombre para quitarlo del sorteo o volver a ponerlo.</p><div class="quienes-lista">' +
-      S.alumnos(salonId).map(a => '<button type="button" data-action="participa" data-id="' + salonId + '" data-al="' + a.id + '" aria-pressed="' + !(fuera[salonId] && fuera[salonId].has(a.id)) + '">' + esc(cortos[a.id]) + '</button>').join('') + '</div></details>';
+    return '<details class="quienes"><summary>' + textoQuienes(salonId) + '</summary><p class="ayuda">Toque un nombre para quitarlo del sorteo o volver a ponerlo. También puede sumar un nombre que no esté en la lista.</p>' +
+      '<div class="quienes-mas"><input type="text" data-invitado maxlength="40" placeholder="Otro nombre…" aria-label="Agregar otro nombre" autocomplete="off"><button type="button" class="btn btn-sec" data-action="invitar" data-id="' + salonId + '">Agregar</button></div><div class="quienes-lista">' +
+      gente(salonId).map(a => '<button type="button" data-action="participa" data-id="' + salonId + '" data-al="' + a.id + '" aria-pressed="' + !(fuera[salonId] && fuera[salonId].has(a.id)) + '">' + esc(cortos[a.id]) + '</button>').join('') + '</div></details>';
   }
   // Nombre corto de cada alumno del salón sin repetidos: si dos quedan igual ("Luciana G."), se agrega la
   // inicial del segundo apellido ("Luciana G. C."); si aún coinciden, los apellidos completos, y al final un número
   function cortosDe(salonId) {
-    const als = S.alumnos(salonId); const partes = (n) => { const p = n.split(','); const aps = (p[0] || '').trim().split(/\s+/).filter(Boolean); return { aps, nom: p[1] ? p[1].trim().split(/\s+/)[0] : '' }; };
+    const als = gente(salonId); const partes = (n) => { const p = n.split(','); const aps = (p[0] || '').trim().split(/\s+/).filter(Boolean); return { aps, nom: p[1] ? p[1].trim().split(/\s+/)[0] : '' }; };
     const niveles = [
       (n) => cortoAl(n),
       (n) => { const x = partes(n); return x.nom && x.aps[1] ? x.nom + ' ' + x.aps[0].charAt(0) + '. ' + x.aps[1].charAt(0) + '.' : cortoAl(n); },
@@ -393,7 +397,7 @@
     sobre.appendChild(caja); setTimeout(() => caja.remove(), 1700);
   }
   function escena(salonId) {
-    const total = S.alumnos(salonId).length; if (!total) return '<p class="ayuda">Este salón todavía no tiene alumnos.</p>';
+    const total = gente(salonId).length; if (!total) return '<p class="ayuda">Este salón todavía no tiene alumnos. Puede sumar nombres abajo.</p>';
     const q = restantes(salonId); const cortos = cortosDe(salonId); const nombres = q.map(id => cortos[id]);
     if (!q.length) return '<p class="ayuda">No hay nadie participando. Abra «Quiénes participan» y vuelva a poner alumnos.</p>';
     const queda = '<small class="sorteo-queda">' + (q.length === dentro(salonId).length ? 'No se repite hasta que salgan todos.' : 'Faltan salir ' + q.length + ' de ' + total) + '</small>';
@@ -439,7 +443,7 @@
   const botonSonido = () => '<button type="button" class="btn-sonido" data-action="sonido" aria-pressed="' + Sonido.activo + '">' + (Sonido.activo ? I.bell + '<span>Sonido activado</span>' : I.x + '<span>Sonido apagado</span>') + '</button>';
   function anunciar(salonId, alumnoId) {
     const q = bolsa[salonId] || []; const i = q.indexOf(alumnoId); if (i >= 0) q.splice(i, 1);
-    const a = S.alumno(alumnoId); const total = dentro(salonId).length;
+    const a = { nombre: nomDe(alumnoId) }; const total = dentro(salonId).length;
     const nom = document.querySelector('.sorteo-nom'); if (!nom) return;
     nom.textContent = a.nombre; nom.classList.remove('sale'); void nom.offsetWidth; nom.classList.add('sale');
     document.querySelector('.sorteo-queda').textContent = q.length ? 'Faltan salir ' + q.length + ' de ' + total : 'Ya salieron todos. El siguiente empieza otra ronda.';
@@ -1123,6 +1127,11 @@
       document.querySelector('.sorteo-cuerpo').innerHTML = sorteoCuerpo(b.dataset.id);
     },
     'sorteo-reiniciar'(b) { if (corriendo) return; delete bolsa[b.dataset.id]; delete fuera[b.dataset.id]; document.querySelector('.sorteo-cuerpo').innerHTML = sorteoCuerpo(b.dataset.id); },
+    'invitar'(b) {
+      if (corriendo) return; const id = b.dataset.id; const inp = b.parentNode.querySelector('input'); const nombre = inp.value.trim().replace(/\s+/g, ' '); if (!nombre) return inp.focus();
+      const x = { id: 'inv-' + Date.now() + '-' + Math.floor(Math.random() * 1000), nombre }; (invitados[id] || (invitados[id] = [])).push(x); if (bolsa[id]) bolsa[id].push(x.id);
+      document.querySelector('.sorteo-cuerpo').innerHTML = sorteoCuerpo(id); const d = document.querySelector('.quienes'); d.open = true; d.querySelector('input').focus();
+    },
     'participa'(b) {
       if (corriendo) return; const id = b.dataset.id; const al = b.dataset.al; const f = fuera[id] || (fuera[id] = new Set());
       if (f.has(al)) { f.delete(al); if (bolsa[id] && !bolsa[id].includes(al)) bolsa[id].push(al); }
@@ -1155,7 +1164,7 @@
       const meta = pista.clientWidth - 38; const base = meta / (duraPatos() * 1.3) * (ultimo ? 1.8 : 1);
       const pTurbo = .5 / (carriles.length * Math.max(4, duraPatos() * 1.5)); // más o menos un turbo cada dos carreras
       const ps = carriles.map((c, i) => ({ c, i, el: c.querySelector('.nada'), x: 0, v: base, cambio: 0, hasta: 0 })); let antes = performance.now(); let plop = antes + 400; Sonido.salida();
-      const t0 = antes; caja.querySelectorAll('.rio-ganador').forEach(x => x.remove());
+      const t0 = antes; let anunciado = false; caja.querySelectorAll('.rio-ganador').forEach(x => x.remove());
       // Percances al azar para que la carrera sea divertida: dormirse, desmayarse, frenar o empujar al de al lado
       const globo = (p, cls, emo, ms, t, frena) => { p.hasta = t + ms; if (frena) { p.v = 0; p.cambio = p.hasta; } p.el.className = 'nada ' + cls; p.el.dataset.e = emo; };
       const percance = (p, t) => {
@@ -1174,13 +1183,17 @@
         const dt = Math.min(1000, t - antes) / 1000; antes = t; let gana = null;
         ps.forEach(p => {
           if (p.hasta && t > p.hasta) { p.hasta = 0; p.el.className = 'nada'; delete p.el.dataset.e; }
-          if (t > p.cambio) { p.v = base * (.35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; if (!p.hasta && !p.fin && t - t0 > 900 && p.x < meta * .8) { const r = Math.random(); if (r < .07) percance(p, t); else if (r < .07 + pTurbo) { p.v = base * 3.4; p.cambio = t + 950; globo(p, 'turbo', '💨', 950, t, false); Sonido.pedo(); } } }
+          if (t > p.cambio) { p.v = base * (anunciado ? 2.4 + Math.random() * 1.6 : .35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; if (!anunciado && !p.hasta && !p.fin && t - t0 > 900 && p.x < meta * .8) { const r = Math.random(); if (r < .07) percance(p, t); else if (r < .07 + pTurbo) { p.v = base * 3.4; p.cambio = t + 950; globo(p, 'turbo', '💨', 950, t, false); Sonido.pedo(); } } }
           p.x = Math.min(meta, p.x + p.v * dt); p.el.style.transform = 'translateX(' + p.x.toFixed(1) + 'px)';
-          if (p.x >= meta && !p.fin) { p.fin = ++llegados; if (!ultimo) { if (!gana) gana = p; } else { p.c.classList.add('llego'); if (llegados === ps.length) gana = p; } } });
-        if (!gana) { if (t > plop) { Sonido.chapoteo(); plop = t + 170 + Math.random() * 260; } return requestAnimationFrame(paso); }
-        corriendo = false; caja.querySelector('.rio').classList.remove('en-carrera'); gana.c.classList.remove('llego'); gana.c.classList.add('gana'); anunciar(id, gana.c.dataset.al);
-        ps.forEach(p => { p.el.className = 'nada'; delete p.el.dataset.e; });
-        caja.querySelector('.rio').insertAdjacentHTML('beforeend', '<div class="rio-ganador"><small>' + (ultimo ? '¡Llegó último y ganó!' : '¡Ganó!') + '</small><b>' + esc(S.alumno(gana.c.dataset.al).nombre) + '</b></div>');
+          if (p.x >= meta && !p.fin) { p.fin = ++llegados; p.c.querySelector('.pista').insertAdjacentHTML('beforeend', '<b class="puesto puesto-' + Math.min(p.fin, 4) + '">' + p.fin + '</b>'); if (!ultimo) { if (!gana) gana = p; } else { p.c.classList.add('llego'); if (llegados === ps.length) gana = p; } } });
+        if (gana && !anunciado) {
+          anunciado = true; gana.c.classList.remove('llego'); gana.c.classList.add('gana'); anunciar(id, gana.c.dataset.al);
+          // ya hay ganador: los demás terminan rápido para que se vea el orden de llegada completo
+          ps.forEach(p => { p.hasta = 0; p.cambio = 0; p.el.className = 'nada'; delete p.el.dataset.e; });
+          caja.querySelector('.rio').insertAdjacentHTML('beforeend', '<div class="rio-ganador"><small>' + (ultimo ? '¡Llegó último y ganó!' : '¡Ganó!') + '</small><b>' + esc(nomDe(gana.c.dataset.al)) + '</b></div>');
+        }
+        if (llegados < ps.length) { if (t > plop) { Sonido.chapoteo(); plop = t + 170 + Math.random() * 260; } return requestAnimationFrame(paso); }
+        corriendo = false; caja.querySelector('.rio').classList.remove('en-carrera');
         const bt = caja.querySelector('[data-action=carrera]'); if (bt) { bt.disabled = false; bt.lastChild.textContent = ' Otra carrera'; }
       };
       requestAnimationFrame(paso);
@@ -1265,6 +1278,7 @@
     const t = e.target; if (!t.classList || !t.classList.contains('in-nota')) return;
     const txt = (e.clipboardData || window.clipboardData).getData('text'); if (pegarColumna(t, txt)) e.preventDefault();
   });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-invitado]')) { e.preventDefault(); e.target.parentNode.querySelector('button').click(); } });
   document.addEventListener('keydown', e => {
     const t = e.target;
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && t.classList.contains('in-nota')) {
