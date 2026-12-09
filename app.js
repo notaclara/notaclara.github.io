@@ -390,6 +390,9 @@
       preparar() { listo(); }, // se llama dentro del toque para que el iPhone permita sonar después
       tic() { if (listo()) nota(1250, 0, .045, 'square', .07); },
       chapoteo() { if (listo()) nota(420 + Math.random() * 260, 0, .09, 'sine', .1); },
+      ronquido() { if (listo()) { nota(95, 0, .28, 'sawtooth', .05); nota(80, .3, .3, 'sawtooth', .04); } },
+      golpe() { if (listo()) { nota(180, 0, .07, 'square', .14); nota(110, .05, .12, 'square', .1); } },
+      mareo() { if (listo()) { nota(700, 0, .1, 'sine', .09); nota(520, .1, .1, 'sine', .09); nota(380, .2, .16, 'sine', .09); } },
       salida() { if (listo()) { nota(523, 0, .1); nota(659, .1, .1); nota(784, .2, .16); } },
       gana() { if (listo()) { [523, 659, 784, 1047].forEach((f, i) => nota(f, i * .11, .22)); nota(1319, .46, .5, 'triangle', .26); nota(1047, .46, .5, 'sine', .14); } }
     };
@@ -964,14 +967,32 @@
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || carriles.length === 1) { const c = carriles[Math.floor(Math.random() * carriles.length)]; c.classList.add('gana'); return anunciar(id, c.dataset.al); }
       corriendo = true; caja.querySelector('[data-action=carrera]').disabled = true; caja.querySelector('.sorteo-nom').textContent = '¡Vamos, patitos!'; caja.querySelector('.rio').classList.add('en-carrera');
       const pista = carriles[0].querySelector('.pista'); const meta = pista.clientWidth - 38; const base = meta / (duraPatos() * 1.3);
-      const ps = carriles.map(c => ({ c, el: c.querySelector('.nada'), x: 0, v: base, cambio: 0 })); let antes = performance.now(); let plop = antes + 400; Sonido.salida();
+      const ps = carriles.map((c, i) => ({ c, i, el: c.querySelector('.nada'), x: 0, v: base, cambio: 0, hasta: 0 })); let antes = performance.now(); let plop = antes + 400; Sonido.salida();
+      const t0 = antes; caja.querySelectorAll('.rio-ganador').forEach(x => x.remove());
+      // Percances al azar para que la carrera sea divertida: dormirse, desmayarse, frenar o empujar al de al lado
+      const globo = (p, cls, emo, ms, t, frena) => { p.hasta = t + ms; if (frena) { p.v = 0; p.cambio = p.hasta; } p.el.className = 'nada ' + cls; p.el.dataset.e = emo; };
+      const percance = (p, t) => {
+        const r = Math.random();
+        if (r < .34) { globo(p, 'duerme', '💤', 1300 + Math.random() * 1300, t, true); Sonido.ronquido(); }
+        else if (r < .58) { globo(p, 'desmayo', '💫', 1100 + Math.random() * 900, t, true); Sonido.mareo(); }
+        else if (r < .74) globo(p, 'para', '❓', 600 + Math.random() * 700, t, true);
+        else {
+          const o = [ps[p.i - 1], ps[p.i + 1]].filter(q => q && !q.hasta && q.x < meta * .85 && Math.abs(q.x - p.x) < meta * .14)[0];
+          if (!o) return globo(p, 'para', '❓', 500 + Math.random() * 500, t, true);
+          o.x = Math.max(0, o.x - meta * .05); globo(o, 'golpe', '💥', 900, t, true); globo(p, 'pega', '😤', 600, t, false); Sonido.golpe();
+        }
+      };
       const paso = (t) => {
         if (!document.body.contains(pista)) { corriendo = false; return; }
         const dt = Math.min(1000, t - antes) / 1000; antes = t; let gana = null;
-        ps.forEach(p => { if (t > p.cambio) { p.v = base * (.35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; }
+        ps.forEach(p => {
+          if (p.hasta && t > p.hasta) { p.hasta = 0; p.el.className = 'nada'; delete p.el.dataset.e; }
+          if (t > p.cambio) { p.v = base * (.35 + Math.random() * 1.5); p.cambio = t + 350 + Math.random() * 600; if (!p.hasta && t - t0 > 900 && p.x < meta * .8 && Math.random() < .07) percance(p, t); }
           p.x = Math.min(meta, p.x + p.v * dt); p.el.style.transform = 'translateX(' + p.x.toFixed(1) + 'px)'; if (p.x >= meta && !gana) gana = p; });
         if (!gana) { if (t > plop) { Sonido.chapoteo(); plop = t + 170 + Math.random() * 260; } return requestAnimationFrame(paso); }
         corriendo = false; caja.querySelector('.rio').classList.remove('en-carrera'); gana.c.classList.add('gana'); anunciar(id, gana.c.dataset.al);
+        ps.forEach(p => { p.el.className = 'nada'; delete p.el.dataset.e; });
+        caja.querySelector('.rio').insertAdjacentHTML('beforeend', '<div class="rio-ganador"><small>¡Ganó!</small><b>' + esc(S.alumno(gana.c.dataset.al).nombre) + '</b></div>');
         const bt = caja.querySelector('[data-action=carrera]'); if (bt) { bt.disabled = false; bt.lastChild.textContent = ' Otra carrera'; }
       };
       requestAnimationFrame(paso);
