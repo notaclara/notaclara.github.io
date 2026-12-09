@@ -130,54 +130,78 @@
     db.novedades = db.novedades.filter(n => !ids.has(n.alumnoId));
     Object.keys(db.asistencia).filter(esSim).forEach(k => { delete db.asistencia[k]; }); delete db.hoySim;
   }
-  /* Segundo salón de la simulación: 25 alumnos con notas variadas (siempre las mismas) */
+  /* Aulas de la simulación con notas variadas (siempre las mismas para todos) */
   function simularGrande() {
-    let sem = 20261201; const azar = () => { sem = (sem * 1103515245 + 12345) % 2147483648; return sem / 2147483648; };
-    const salon = { id: 'sim-salon-2', profesorId: 'sim-prof', nombre: '2do A · Comunicación (simulación)', periodos: 4, tipoPeriodo: 'Bimestre', actual: 1 };
+    simAula('sim-salon-2', 'sim2', '2do A · Comunicación', 20261201, SIM_NOMBRES_2, SIM_ACTS_2, ['Exposición', 'Mi libro del mes', '2027-01-21'], { base: 12, rango: 8, np: .02, falta: .02 }); // salón que va muy bien
+    simAula('sim-salon-3', 'sim3', '5to A · Ciencia y Tecnología', 20270107, SIM_NOMBRES_3, SIM_ACTS_3, ['Práctica calificada', 'El sistema solar', '2027-01-20'], { base: 8, rango: 9, np: .1, falta: .08 }); // salón que necesita apoyo: notas bajas, tareas sin presentar y faltas
+  }
+  const SIM_NOMBRES_3 = ['Alanoca Pari, Renato', 'Ayala Torres, Camila', 'Bustamante Ríos, Fabián', 'Cárdenas Luna, Zoe', 'Ccori Huanca, Matías', 'Delgado Paz, Valeria', 'Espinoza Jara, Thiago', 'Fernández Colque, Abril',
+    'Guzmán Roque, Santiago', 'Herrera Mayta, Luana', 'Jiménez Vera, Gabriel', 'Laura Chura, Micaela', 'Lozano Peña, Bruno', 'Machaca Turpo, Ivanna', 'Navarro Silva, Leonardo', 'Ochoa Rivas, Regina',
+    'Paredes Yucra, Emilio', 'Quenta Marca, Ximena', 'Reyes Campos, Alonso', 'Salazar Ortega, Brianna', 'Ticona Arce, Maximiliano', 'Uscamayta León, Samantha', 'Yupanqui Soria, Nicolás'];
+  const SIM_ACTS_3 = [['2026-12-01', 'Tarea', 'Los seres vivos'], ['2026-12-03', 'Trabajo en clase', 'Los seres vivos'], ['2026-12-08', 'Exposición', 'Los seres vivos'], ['2026-12-10', 'Tarea', 'Los ecosistemas'],
+    ['2026-12-15', 'Práctica calificada', 'Los ecosistemas'], ['2026-12-17', 'Tarea', 'El ciclo del agua'], ['2026-12-22', 'Examen', 'Los seres vivos'], ['2026-12-29', 'Trabajo en clase', 'El ciclo del agua'],
+    ['2027-01-05', 'Tarea', 'La materia'], ['2027-01-07', 'Exposición', 'Los ecosistemas'], ['2027-01-12', 'Trabajo en clase', 'La materia'], ['2027-01-14', 'Práctica calificada', 'La materia']];
+  const SIM_NOMBRES_2 = ['Aguilar Ccama, Sofía', 'Arias Paredes, Thiago', 'Calderón Ruiz, Mía', 'Castillo Huamán, Gael', 'Chambi Nina, Luciana', 'Choque Limachi, Dylan', 'Cutipa Yapu, Valentina', 'Flores Catacora, Liam',
+    'Gutiérrez Salas, Emma', 'Layme Coaquira, Adrián', 'León Zegarra, Ariana', 'Maquera Tapia, Sebastián', 'Mendoza Vilca, Isabella', 'Morales Quenta, Ian', 'Nina Poma, Camila', 'Ortiz Cáceres, Mathías',
+    'Pari Ticona, Daniela', 'Quispe Alanoca, Fabricio', 'Ramos Llanos, Antonella', 'Rivera Escobar, Joaquín', 'Sánchez Loza, Kiara', 'Tintaya Mamani, Rodrigo', 'Vargas Pinto, Alessia', 'Velásquez Cruz, Benjamín', 'Zapana Condori, Nicole'];
+  const SIM_ACTS_2 = [['2026-12-01', 'Tarea', 'El cuento'], ['2026-12-03', 'Trabajo en clase', 'El cuento'], ['2026-12-08', 'Exposición', 'La leyenda'], ['2026-12-10', 'Tarea', 'Ortografía'],
+    ['2026-12-15', 'Práctica calificada', 'El cuento'], ['2026-12-17', 'Tarea', 'La leyenda'], ['2026-12-22', 'Examen', 'Ortografía'], ['2026-12-29', 'Trabajo en clase', 'La leyenda'],
+    ['2027-01-05', 'Tarea', 'El texto instructivo'], ['2027-01-07', 'Exposición', 'El texto instructivo'], ['2027-01-12', 'Trabajo en clase', 'Ortografía'], ['2027-01-14', 'Práctica calificada', 'Ortografía']];
+  // Alumnos que completan la primera aula (los 8 primeros tienen notas puestas a mano)
+  const SIM_NOMBRES_1 = ['Aquino Rivera, Paola', 'Benavides Cano, Marco', 'Cáceres Loayza, Fernanda', 'Chura Apaza, Kevin', 'Díaz Montes, Alexa', 'Gómez Pacheco, Rafael', 'Ibáñez Coila, Jimena', 'Limache Suca, Piero',
+    'Medina Zúñiga, Danna', 'Núñez Calla, Esteban', 'Ponce Arias, Milagros', 'Ramírez Tito, Jesús', 'Sucari Lupaca, Noemí', 'Valdivia Rojas, André', 'Yana Cutipa, Briana', 'Zeballos Neira, Franco'];
+  function simExtras(salon, acts) {
+    let sem = 20261215; const azar = () => { sem = (sem * 1103515245 + 12345) % 2147483648; return sem / 2147483648; };
+    SIM_NOMBRES_1.forEach((n, j) => {
+      const a = { id: 'sim-al-' + (8 + j), salonId: salon.id, nombre: n, usuario: 'sim.' + (8 + j), clave: 'demo123', vistoAt: null }; db.alumnos.push(a); const nivel = 9 + Math.round(azar() * 10);
+      acts.forEach(act => { const np = azar() < (nivel < 12 ? .12 : .03); const v = Math.max(5, Math.min(20, nivel + Math.round((azar() - .5) * 6)));
+        db.notas[act.id][a.id] = np ? { valor: null, np: true } : { valor: v, np: false }; avisar(a.id, act, db.notas[act.id][a.id], act.fecha);
+        const r = azar(); if (db.asistencia[salon.id] && db.asistencia[salon.id][act.fecha]) db.asistencia[salon.id][act.fecha][a.id] = r < .04 ? 'F' : r < .08 ? 'T' : 'P'; });
+    });
+    // en la lista del registro los alumnos van por orden alfabético
+    const mios = db.alumnos.filter(x => x.salonId === salon.id).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')); db.alumnos = db.alumnos.filter(x => x.salonId !== salon.id).concat(mios);
+  }
+  function simAula(salonId, pre, nombreSalon, semilla, nombres, acts, aviso, real) {
+    let sem = semilla; const azar = () => { sem = (sem * 1103515245 + 12345) % 2147483648; return sem / 2147483648; };
+    const salon = { id: salonId, profesorId: 'sim-prof', nombre: nombreSalon, periodos: 4, tipoPeriodo: 'Bimestre', actual: 1 };
     db.salones.push(salon);
-    const nombres = ['Aguilar Ccama, Sofía', 'Arias Paredes, Thiago', 'Calderón Ruiz, Mía', 'Castillo Huamán, Gael', 'Chambi Nina, Luciana', 'Choque Limachi, Dylan', 'Cutipa Yapu, Valentina', 'Flores Catacora, Liam',
-      'Gutiérrez Salas, Emma', 'Layme Coaquira, Adrián', 'León Zegarra, Ariana', 'Maquera Tapia, Sebastián', 'Mendoza Vilca, Isabella', 'Morales Quenta, Ian', 'Nina Poma, Camila', 'Ortiz Cáceres, Mathías',
-      'Pari Ticona, Daniela', 'Quispe Alanoca, Fabricio', 'Ramos Llanos, Antonella', 'Rivera Escobar, Joaquín', 'Sánchez Loza, Kiara', 'Tintaya Mamani, Rodrigo', 'Vargas Pinto, Alessia', 'Velásquez Cruz, Benjamín', 'Zapana Condori, Nicole'];
-    const nivel = nombres.map(() => 8 + Math.round(azar() * 11)); // nivel de cada alumno: de 8 a 19
-    const als = nombres.map((n, i) => { const a = { id: 'sim2-al-' + i, salonId: salon.id, nombre: n, usuario: 'sim2.' + i, clave: 'demo123', vistoAt: null }; db.alumnos.push(a); return a; });
-    const acts = [['2026-12-01', 'Tarea', 'Resumen de un cuento'], ['2026-12-03', 'Trabajo en clase', 'Ideas principales'], ['2026-12-08', 'Exposición', 'Mi leyenda favorita'], ['2026-12-10', 'Tarea', 'Uso de la coma'],
-      ['2026-12-15', 'Práctica calificada', 'Comprensión de lectura'], ['2026-12-17', 'Tarea', 'Sinónimos y antónimos'], ['2026-12-22', 'Examen', 'Evaluación de diciembre'], ['2026-12-29', 'Trabajo en clase', 'Escribimos una carta'],
-      ['2027-01-05', 'Tarea', 'El texto instructivo'], ['2027-01-07', 'Exposición', 'Noticia de mi barrio'], ['2027-01-12', 'Trabajo en clase', 'Debate en grupos'], ['2027-01-14', 'Práctica calificada', 'Ortografía']];
+    const nivel = nombres.map(() => real.base + Math.round(azar() * real.rango)); // nivel de cada alumno según la realidad del salón
+    const als = nombres.map((n, i) => { const a = { id: pre + '-al-' + i, salonId: salon.id, nombre: n, usuario: pre + '.' + i, clave: 'demo123', vistoAt: null }; db.alumnos.push(a); return a; });
     db.asistencia[salon.id] = {};
     acts.forEach((x, k) => {
-      const act = { id: 'sim2-act-' + k, salonId: salon.id, nombre: x[2], tipo: x[1], fecha: x[0], peso: 1, periodo: 1 };
+      const act = { id: pre + '-act-' + k, salonId: salon.id, nombre: x[2], tipo: x[1], fecha: x[0], peso: 1, periodo: 1 };
       db.actividades.push(act); db.notas[act.id] = {}; const dia = {};
       als.forEach((a, i) => {
-        const np = azar() < (nivel[i] < 11 ? .14 : .03); const v = Math.max(5, Math.min(20, nivel[i] + Math.round((azar() - .5) * 7)));
+        const np = azar() < (nivel[i] < 11 ? real.np : real.np / 5); const v = Math.max(5, Math.min(20, nivel[i] + Math.round((azar() - .5) * 7)));
         db.notas[act.id][a.id] = np ? { valor: null, np: true } : { valor: v, np: false }; avisar(a.id, act, db.notas[act.id][a.id], x[0]);
-        const r = azar(); dia[a.id] = r < .04 ? 'F' : r < .08 ? 'T' : r < .09 ? 'J' : 'P';
+        const r = azar(); dia[a.id] = r < real.falta ? 'F' : r < real.falta * 2 ? 'T' : r < real.falta * 2 + .01 ? 'J' : 'P';
       });
       db.asistencia[salon.id][x[0]] = dia;
     });
-    db.avisos.push({ id: 'sim-av-1', salonId: salon.id, tipo: 'Exposición', nombre: 'Mi libro del mes', fecha: '2027-01-21', creado: Date.now() });
+    db.avisos.push({ id: pre + '-av', salonId: salon.id, tipo: aviso[0], nombre: aviso[1], fecha: aviso[2], creado: Date.now() });
   }
   function simular() {
     quitarSimulacion();
     if (!db.profesores.some(p => p.id === 'sim-prof')) db.profesores.push({ id: 'sim-prof', nombre: 'Prof. de simulación', email: SIM_CORREO, clave: 'demo123', activo: true });
     db.hoySim = '2027-01-15';
-    const salon = { id: 'sim-salon', profesorId: 'sim-prof', nombre: '3ro B · Matemática (simulación)', periodos: 4, tipoPeriodo: 'Bimestre', actual: 1 };
+    const salon = { id: 'sim-salon', profesorId: 'sim-prof', nombre: '3ro B · Matemática', periodos: 4, tipoPeriodo: 'Bimestre', actual: 1 };
     db.salones.push(salon);
     const nombres = ['Apaza Flores, Camila', 'Condori Ramos, Diego', 'Huanca Ticona, Valeria', 'Mamani Cruz, José', 'Pérez Quispe, Luis', 'Rojas Vargas, Ana', 'Soto Medina, Mateo', 'Torres Chávez, Lucía'];
     const als = nombres.map((n, i) => { const a = { id: 'sim-al-' + i, salonId: salon.id, nombre: n, usuario: 'sim.' + i, clave: 'demo123', vistoAt: null }; db.alumnos.push(a); return a; });
     als[4].usuario = SIM_FAMILIA;
     const acts = [
       ['2026-12-01', 'Tarea', 'Fracciones', [17, 14, 19, 12, 13, 16, 15, 18]],
-      ['2026-12-03', 'Trabajo en clase', 'Problemas con fracciones', [16, 13, 18, 14, 12, 17, 14, 19]],
-      ['2026-12-08', 'Exposición', 'Números decimales', [15, 12, 20, 13, 11, 18, 16, 17]],
+      ['2026-12-03', 'Trabajo en clase', 'Fracciones', [16, 13, 18, 14, 12, 17, 14, 19]],
+      ['2026-12-08', 'Exposición', 'Fracciones', [15, 12, 20, 13, 11, 18, 16, 17]],
       ['2026-12-10', 'Tarea', 'Decimales', [18, 'np', 20, 14, 'np', 15, 13, 17]],
-      ['2026-12-15', 'Práctica calificada', 'Operaciones combinadas', [15, 12, 18, 13, 9, 17, 14, 19]],
+      ['2026-12-15', 'Práctica calificada', 'Fracciones', [15, 12, 18, 13, 9, 17, 14, 19]],
       ['2026-12-17', 'Tarea', 'Porcentajes', [17, 14, 19, 15, 10, 16, 12, 18]],
-      ['2026-12-22', 'Examen', 'Evaluación de diciembre', [16, 11, 19, 12, 8, 16, 15, 18]],
-      ['2026-12-29', 'Actividad de refuerzo', 'Repaso de porcentajes', [null, 13, null, 14, 11, null, null, null]],
+      ['2026-12-22', 'Examen', 'Decimales', [16, 11, 19, 12, 8, 16, 15, 18]],
+      ['2026-12-29', 'Actividad de refuerzo', 'Decimales', [null, 13, null, 14, 11, null, null, null]],
       ['2027-01-05', 'Tarea', 'Regla de tres', [17, 13, 20, 14, 'np', 17, 14, 18]],
-      ['2027-01-07', 'Trabajo en clase', 'Problemas de regla de tres', [16, 14, 19, 15, 12, 18, 13, 19]],
-      ['2027-01-12', 'Exposición', 'Proporciones en la vida diaria', [18, 12, 20, 13, 11, 17, 15, 17]],
-      ['2027-01-14', 'Práctica calificada', 'Proporciones', [15, 13, 18, 14, 10, 16, 14, 20]]
+      ['2027-01-07', 'Trabajo en clase', 'Regla de tres', [16, 14, 19, 15, 12, 18, 13, 19]],
+      ['2027-01-12', 'Exposición', 'Porcentajes', [18, 12, 20, 13, 11, 17, 15, 17]],
+      ['2027-01-14', 'Práctica calificada', 'Porcentajes', [15, 13, 18, 14, 10, 16, 14, 20]]
     ];
     acts.forEach((x, k) => {
       const act = { id: 'sim-act-' + k, salonId: salon.id, nombre: x[2], tipo: x[1], fecha: x[0], peso: 1, periodo: 1 };
@@ -193,6 +217,7 @@
       db.asistencia[salon.id][f] = dia;
     });
     db.avisos.push({ id: 'sim-av-0', salonId: salon.id, tipo: 'Examen', nombre: 'Evaluación de enero', fecha: '2027-01-19', creado: Date.now() });
+    simExtras(salon, db.actividades.filter(x => x.salonId === salon.id));
     simularGrande(); guardar();
   }
 
@@ -404,6 +429,8 @@
     get simulando() { return !!db.hoySim; },
     simular(rol) { simular(); db.sesion = rol === 'familia' ? { rol: 'familia', hijos: ['sim-al-4'] } : { rol: 'profesor', id: 'sim-prof' }; guardar(); },
     simularRol(rol) { db.sesion = rol === 'familia' ? { rol: 'familia', hijos: ['sim-al-4'] } : { rol: 'profesor', id: 'sim-prof' }; guardar(); },
+    // La simulación es solo de muestra: cada vez que se abre la app vuelve a empezar igual, sin guardar lo que se cambió
+    reiniciarSimulacion() { const ses = db.sesion; simular(); db.sesion = ses; guardar(); },
     salirSimulacion() { quitarSimulacion(); db.sesion = null; guardar(); },
     get sesion() { return db.sesion; },
     // ---- nube
@@ -590,6 +617,7 @@
       const act = S.actividad(actId); const prev = db.notas[actId] || {}; let avisos = 0;
       Object.keys(mapa).forEach(alId => {
         const n = mapa[alId]; const p = prev[alId];
+        if (n.valor !== null) n.valor = Math.max(0, Math.min(20, Math.round(Number(n.valor)) || 0)); // la nota nunca pasa de 20
         const cambio = !p || p.np !== n.np || p.valor !== n.valor;
         if (cambio && (n.np || n.valor !== null)) { avisar(alId, act, n, hoy()); avisos++; }
       });
@@ -619,6 +647,19 @@
     guardarRubrica(tipo, r) { if (!db.rubricas) db.rubricas = {}; if (r) db.rubricas[tipo] = r; else delete db.rubricas[tipo]; guardar(); },
 
     // Tipos de actividad: los fijos más los que el profesor haya escrito en "Otro"
+    // Temas del periodo: los que el profesor anotó por adelantado y los que ya usó en sus actividades
+    temasPlan(salonId) { const s = S.salon(salonId); return ((s && s.temas) || {})[S.periodo(salonId)] || []; },
+    temasDe(salonId) {
+      const per = S.periodo(salonId); const vistos = {}; const sale = [];
+      const usados = db.actividades.filter(a => a.salonId === salonId && (a.periodo || 1) === per).sort((a, b) => b.fecha.localeCompare(a.fecha)).map(a => a.nombre);
+      S.temasPlan(salonId).concat(usados).forEach(t => { t = String(t || '').trim(); const k = t.toLowerCase(); if (t && !vistos[k]) { vistos[k] = 1; sale.push(t); } });
+      return sale;
+    },
+    guardarTemas(salonId, lista) {
+      const s = S.salon(salonId); const vistos = {}; const limpio = [];
+      lista.forEach(t => { t = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 60); const k = t.toLowerCase(); if (t && !vistos[k]) { vistos[k] = 1; limpio.push(t); } });
+      s.temas = s.temas || {}; s.temas[S.periodo(salonId)] = limpio; guardar(); return limpio.length;
+    },
     tiposDe(salonId) {
       const s = S.salon(salonId); const mios = db.salones.filter(x => x.profesorId === s.profesorId).map(x => x.id);
       const extra = []; db.actividades.forEach(a => { if (mios.includes(a.salonId) && !CATEGORIAS.includes(a.tipo) && !extra.includes(a.tipo)) extra.push(a.tipo); });
