@@ -118,6 +118,9 @@
 
   /* Simulación: un salón aparte con mes y medio de notas (2 por semana, diciembre y enero)
      y la fecha fingida al 15 de enero, para ver cómo se ve la app con el tiempo. */
+  const CAPS = { 'Tarea': 1, 'Trabajo en clase': 2, 'Práctica calificada': 3 };
+  const lunes = (iso) => { const p = iso.split('-').map(Number); const d = new Date(p[0], p[1] - 1, p[2]); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; };
+  const isoDe = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const SIM_CORREO = 'simulacion@demo.pe'; const SIM_FAMILIA = 'perez.luis.sim'; // cuentas de prueba que abren la simulación
   const esSim = (id) => String(id).indexOf('sim-salon') === 0;
   function quitarSimulacion() {
@@ -647,6 +650,18 @@
     guardarRubrica(tipo, r) { if (!db.rubricas) db.rubricas = {}; if (r) db.rubricas[tipo] = r; else delete db.rubricas[tipo]; guardar(); },
 
     // Tipos de actividad: los fijos más los que el profesor haya escrito en "Otro"
+    /* Semanas: se cuentan de lunes a viernes desde el inicio del periodo (o desde la primera nota si no se puso fecha) */
+    fechasPeriodo(salonId, per) { const s = S.salon(salonId); return ((s && s.fechas) || {})[per || S.periodo(salonId)] || {}; },
+    inicioPeriodo(salonId, per) {
+      const f = S.fechasPeriodo(salonId, per); if (f.ini) return f.ini;
+      const fs = db.actividades.filter(a => a.salonId === salonId && (a.periodo || 1) === per).map(a => a.fecha).sort(); return fs[0] || hoy();
+    },
+    semanaDe(act) { return Math.max(1, Math.round((lunes(act.fecha) - lunes(S.inicioPeriodo(act.salonId, act.periodo || 1))) / 6048e5) + 1); },
+    rangoSemana(salonId, per, n) { const l = lunes(S.inicioPeriodo(salonId, per)); l.setDate(l.getDate() + (n - 1) * 7); const v = new Date(l); v.setDate(v.getDate() + 4); return [isoDe(l), isoDe(v)]; },
+    // Capacidades: a qué columna (1, 2 o 3) va cada tipo de actividad en el Excel
+    capDe(salonId, tipo) { const s = S.salon(salonId); return ((s && s.caps) || CAPS)[tipo] || 0; },
+    guardarSemanas(salonId, ini, fin, caps) { const s = S.salon(salonId); s.fechas = s.fechas || {}; s.fechas[S.periodo(salonId)] = { ini: ini || '', fin: fin || '' }; s.caps = caps; guardar(); },
+    agregarTipo(salonId, tipo) { const s = S.salon(salonId); tipo = String(tipo || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (!tipo) return ''; const ya = S.tiposDe(salonId).find(t => t.toLowerCase() === tipo.toLowerCase()); if (ya) return ya; s.tiposExtra = (s.tiposExtra || []).concat(tipo); guardar(); return tipo; },
     // Temas del periodo: los que el profesor anotó por adelantado y los que ya usó en sus actividades
     temasPlan(salonId) { const s = S.salon(salonId); return ((s && s.temas) || {})[S.periodo(salonId)] || []; },
     temasDe(salonId) {
@@ -663,6 +678,7 @@
     tiposDe(salonId) {
       const s = S.salon(salonId); const mios = db.salones.filter(x => x.profesorId === s.profesorId).map(x => x.id);
       const extra = []; db.actividades.forEach(a => { if (mios.includes(a.salonId) && !CATEGORIAS.includes(a.tipo) && !extra.includes(a.tipo)) extra.push(a.tipo); });
+      (s.tiposExtra || []).forEach(t => { if (!CATEGORIAS.includes(t) && !extra.includes(t)) extra.push(t); });
       return CATEGORIAS.concat(extra);
     },
 

@@ -692,11 +692,11 @@
     return { salon, per: S.periodo(salon.id), as, filas, np: filas.filter(x => x.v === 'NP').length, prof: S.profesor(salon.profesorId) };
   }
   // El profesor elige cómo va ordenado el informe: por fecha, por tipo de actividad o por tema (se recuerda)
-  const ordenInforme = () => { const m = localStorage.getItem('notaclara.informe'); return m === 'tipo' || m === 'tema' ? m : 'fecha'; };
+  const ordenInforme = () => { const m = localStorage.getItem('notaclara.informe'); return m === 'tipo' || m === 'tema' || m === 'semana' ? m : 'fecha'; };
   function gruposInforme(d) {
     const modo = ordenInforme(); if (modo === 'fecha') return [{ titulo: '', filas: d.filas }];
     const gs = []; const idx = {};
-    d.filas.forEach(x => { const t = modo === 'tipo' ? x.act.tipo : x.act.nombre.trim(); const k = norm(t); if (!(k in idx)) { idx[k] = gs.length; gs.push({ titulo: t, filas: [] }); } gs[idx[k]].filas.push(x); });
+    d.filas.forEach(x => { const sem = modo === 'semana' ? S.semanaDe(x.act) : 0; const t = modo === 'semana' ? 'Semana ' + sem + ' · ' + semRango(d.salon, x.act.periodo || 1, sem) : modo === 'tipo' ? x.act.tipo : x.act.nombre.trim(); const k = norm(t); if (!(k in idx)) { idx[k] = gs.length; gs.push({ titulo: t, filas: [] }); } gs[idx[k]].filas.push(x); });
     if (modo === 'tipo') { const ts = S.tiposDe(d.salon.id); gs.sort((x, y) => { const i = ts.indexOf(x.titulo), j = ts.indexOf(y.titulo); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }); }
     return gs;
   }
@@ -713,7 +713,7 @@
       '<div class="no-print">' + periodos(d.salon) + '</div>' +
       '<div class="fila-btns no-print"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeInforme(a)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
         '<button class="btn btn-sec" data-action="imprimir">' + I.print + ' Imprimir o PDF</button></div>' +
-      '<div class="dura inf-orden no-print" role="group" aria-label="Cómo ordenar el informe"><span>Ordenar por</span>' + [['fecha', 'Fecha'], ['tipo', 'Tipo'], ['tema', 'Tema']].map(m => '<button type="button" data-action="orden-informe" data-v="' + m[0] + '" aria-pressed="' + (modo === m[0]) + '">' + m[1] + '</button>').join('') + '</div>' +
+      '<div class="dura inf-orden no-print" role="group" aria-label="Cómo ordenar el informe"><span>Ordenar por</span>' + [['fecha', 'Fecha'], ['semana', 'Semana'], ['tipo', 'Tipo'], ['tema', 'Tema']].map(m => '<button type="button" data-action="orden-informe" data-v="' + m[0] + '" aria-pressed="' + (modo === m[0]) + '">' + m[1] + '</button>').join('') + '</div>' +
       '<header class="hoja-cab"><h1>' + esc(a.nombre) + '</h1><p><b>' + esc(d.salon.nombre) + '</b> · ' + perNombre(d.salon, d.per) + (d.prof ? ' · ' + esc(d.prof.nombre) : '') + '</p></header>' +
       '<div class="inf-res"><div><b>' + (d.filas.length - d.np) + '</b><span>Presentadas</span></div><div' + (d.np ? ' class="baja"' : '') + '><b>' + d.np + '</b><span>Sin presentar</span></div>' +
         '<div' + (d.as.F ? ' class="baja"' : '') + '><b>' + d.as.F + '</b><span>Faltas</span></div><div><b>' + d.as.T + '</b><span>Tardanzas</span></div></div>' +
@@ -724,17 +724,37 @@
   }
   function vNotas(salon) {
     const acts = S.actividades(salon.id); const als = S.alumnos(salon.id);
-    const cuerpo = acts.length ? '<ul class="lista">' + acts.map(act => {
+    let semAnt = 0;
+    const cuerpo = acts.length ? '<ul class="lista lista-sem">' + acts.map(act => {
+      const sem = S.semanaDe(act); const cab = sem !== semAnt ? '<li class="sem-cab"><strong>Semana ' + sem + '</strong><small>' + semRango(salon, act.periodo || 1, sem) + '</small></li>' : ''; semAnt = sem;
       let puestas = 0, np = 0, suma = 0, con = 0;
       als.forEach(a => { const n = S.nota(act.id, a.id); if (n && n.np) { np++; puestas++; } else if (n && n.valor !== null) { puestas++; suma += n.valor; con++; } });
-      return '<li><a class="fila" href="#/actividad/' + act.id + '">' + cat(act.tipo) + '<span class="fila-txt"><strong>' + esc(act.nombre) + '</strong><small>' + esc(act.tipo) + ' · ' + fecha(act.fecha) + ' · ' + puestas + ' de ' + als.length + ' con nota' +
+      return cab + '<li><a class="fila" href="#/actividad/' + act.id + '">' + cat(act.tipo) + '<span class="fila-txt"><strong>' + esc(act.nombre) + '</strong><small>' + esc(act.tipo) + ' · ' + fecha(act.fecha) + ' · ' + puestas + ' de ' + als.length + ' con nota' +
         '</small>' + (np ? '<small class="aviso">' + np + ' no ' + (np === 1 ? 'presentó' : 'presentaron') + '</small>' : '') + '</span>' + (con ? chip(suma / con) : '') + '</a></li>';
     }).join('') + '</ul>'
       : vacio('Aún no hay actividades', 'Elija el tipo, escriba el tema y ponga las notas. Las familias reciben el aviso al guardar.');
     return barra(salon.nombre, '/salones') + tabs(salon.id, 'notas') + '<main>' + periodos(salon) +
       cuerpo +
-      (acts.length ? '<button class="btn btn-sec" data-action="excel" data-id="' + salon.id + '">' + I.down + ' Descargar todo en Excel</button>' +
+      '<a class="btn btn-sec" href="#/salon/' + salon.id + '/semanas">' + I.cal + ' Semanas y capacidades</a>' +
+      (acts.length ? '<div class="excel-op"><p>Descargar en Excel</p><button class="btn btn-sec" data-action="excel" data-modo="semana" data-id="' + salon.id + '">' + I.down + ' Por semana y capacidades</button>' +
+        '<button class="btn btn-sec" data-action="excel" data-modo="bruto" data-id="' + salon.id + '">' + I.down + ' Simple, por fecha</button></div>' +
         '<a class="btn btn-sec" href="#/salon/' + salon.id + '/registro">' + I.print + ' Registro auxiliar para imprimir</a>' : '') + '</main>';
+  }
+  /* Semanas del periodo */
+  const semRango = (salon, per, n) => { const r = S.rangoSemana(salon.id, per, n); return (r[0].slice(0, 7) === r[1].slice(0, 7) ? Number(r[0].slice(8)) : fecha(r[0])) + ' al ' + fecha(r[1]); };
+  const CAP_OPC = [[0, 'Ninguna'], [1, 'Capacidad 1'], [2, 'Capacidad 2'], [3, 'Capacidad 3'], [4, 'Capacidad 4'], [5, 'Capacidad 5'], [6, 'Capacidad 6'], [7, 'Capacidad 7'], [8, 'Capacidad 8']];
+  function vSemanas(salon) {
+    const f = S.fechasPeriodo(salon.id); const per = perNombre(salon, S.periodo(salon.id));
+    return barra('Semanas y capacidades', '/salon/' + salon.id + '/notas') + '<main><form data-form="semanas" data-salon="' + salon.id + '" novalidate>' +
+      '<p class="per-actual"><span class="chip">' + per + '</span></p>' +
+      '<h2>Semanas</h2><p class="ayuda">Ponga cuándo empieza y termina el ' + per + '. La app cuenta sola Semana 1, Semana 2, Semana 3… de lunes a viernes, y agrupa las notas.</p>' +
+      '<div class="dos-iguales"><label class="campo"><span>Empieza</span><input type="date" name="ini" value="' + esc(f.ini || '') + '"></label><label class="campo"><span>Termina</span><input type="date" name="fin" value="' + esc(f.fin || '') + '"></label></div>' +
+      '<h2>Capacidades</h2><p class="ayuda">Elija a qué capacidad va cada tipo de actividad. En el Excel, las notas de cada semana salen en ese orden: Capacidad 1, 2, 3… Use las que necesite; si agrega un tipo nuevo con "Otro" al poner notas, aparecerá aquí.</p>' +
+      '<div class="caps">' + S.tiposDe(salon.id).map((t, i) => '<label class="cap-fila">' + cat(t) + '<span>' + esc(t) + '</span><select name="cap-' + i + '" data-tipo="' + esc(t) + '">' +
+        CAP_OPC.map(o => '<option value="' + o[0] + '"' + (S.capDe(salon.id, t) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>').join('') + '</div>' +
+      '<div class="cap-nuevo"><label class="campo"><span>Agregar otro tipo de actividad</span><input type="text" name="nuevo" maxlength="40" autocomplete="off" placeholder="Proyecto, Maqueta, Lectura…"></label>' +
+      '<label class="campo"><span>Capacidad</span><select name="nuevoCap">' + CAP_OPC.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></label></div>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar</button></form></main>';
   }
   /* Temas guardados: se tocan en vez de escribirlos cada vez */
   function temasChips(salon, actual) {
@@ -985,7 +1005,7 @@
     if (r[0] === 'simular') { r[1] === 'salir' ? S.salirSimulacion() : S.simulando && r[1] ? S.simularRol(r[1]) : S.simular(r[1]); return ir(r[1] === 'salir' || r[1] === 'familia' ? '/' : '/salones'); }
     let cinta = document.getElementById('cinta-sim');
     if (S.simulando && !cinta) { cinta = document.createElement('div'); cinta.id = 'cinta-sim'; cinta.className = 'cinta-sim'; document.body.appendChild(cinta); }
-    if (cinta) { cinta.hidden = !S.simulando; cinta.innerHTML = S.simulando ? '<span>Simulación: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a>' : ''; }
+    if (cinta) { cinta.hidden = !S.simulando; cinta.innerHTML = S.simulando ? '<details><summary>Demo</summary><div class="cinta-cont"><span>Demostración: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a></div></details>' : ''; }
     const ses = S.sesion; let html, despues; document.documentElement.dataset.rol = ses ? ses.rol : '';
     if (!ses) {
       html = r[0] === RA.slice(1) ? vAdminEntrada() : vEntrada(r[1]);
@@ -997,7 +1017,7 @@
       if (salon && salon.profesorId === ses.id) {
         html = r[2] === 'notas' ? vNotas(salon) : r[2] === 'asistencia' ? vAsistencia(salon, r[3])
           : r[2] === 'alumnos-nuevo' ? vAlumnosNuevo(salon) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
-          : r[2] === 'temas' ? vTemas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : vAlumnos(salon);
+          : r[2] === 'temas' ? vTemas(salon) : r[2] === 'semanas' ? vSemanas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : vAlumnos(salon);
       } else if (r[0] === 'salon-nuevo') html = vSalonNuevo();
       else if (r[0] === 'ajustes') html = r[1] === 'rubrica' && r[2] ? vRubricaEditar(decodeURIComponent(r[2])) : vAjustes();
       else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
@@ -1243,6 +1263,13 @@
       toast('Curso creado' + (n ? ' con ' + plural(n, 'alumno', 'alumnos') : '')); ir('/salon/' + s.id + '/alumnos');
     },
     'temas'(f, d) { const n = S.guardarTemas(f.dataset.salon, d.lista.split('\n')); toast(n ? plural(n, 'tema guardado', 'temas guardados') : 'Lista de temas vacía'); ir('/salon/' + f.dataset.salon + '/actividad-nueva'); },
+    'semanas'(f, d) {
+      if (d.ini && d.fin && d.fin < d.ini) return error(f, 'La fecha en que termina debe ser posterior a la de inicio.');
+      const caps = {}; f.querySelectorAll('select[data-tipo]').forEach(s => { if (Number(s.value)) caps[s.dataset.tipo] = Number(s.value); });
+      const nuevo = S.agregarTipo(f.dataset.salon, d.nuevo); if (nuevo && Number(d.nuevoCap)) caps[nuevo] = Number(d.nuevoCap);
+      S.guardarSemanas(f.dataset.salon, d.ini, d.fin, caps);
+      if (nuevo) { toast('Se agregó ' + nuevo + '. Puede agregar otro.'); render(); } else { toast('Guardado'); ir('/salon/' + f.dataset.salon + '/notas'); }
+    },
     'alumnos-nuevo'(f, d) {
       const n = S.agregarAlumnos(f.dataset.salon, d.lista.split('\n'));
       if (!n) return error(f, 'Escriba al menos un alumno.');
@@ -1347,14 +1374,19 @@
     'clave-prof'(b) { if (confirm('La contraseña actual del profesor dejará de funcionar. ¿Crear una nueva?')) { ocupar(b, S.claveProfesor(b.dataset.id)).then(r => { toast(r && r.error ? r.error : r && r.correo ? 'El profesor ya había cambiado su contraseña. Le enviamos un correo para que cree otra.' : r && r.cambiada ? 'El profesor ya cambió su contraseña y su usuario no es un correo: no se puede crear otra desde aquí.' : 'Contraseña nueva creada'); render(); }); } },
     'activar-prof'(b) { const si = b.dataset.v === '1'; if (si || confirm('El profesor no podrá entrar hasta que reactive la cuenta. ¿Suspender?')) { ocupar(b, S.activarProfesor(b.dataset.id, si)).then(r => { toast(r && r.error ? r.error : si ? 'Cuenta reactivada' : 'Cuenta suspendida'); render(); }); } },
     'excel'(b) {
+      if (b.dataset.modo) localStorage.setItem('notaclara.excel', b.dataset.modo);
+      const porSem = localStorage.getItem('notaclara.excel') !== 'bruto';
       const salon = S.salon(b.dataset.id); const als = S.alumnos(salon.id); const todas = S.actividades(salon.id, true).slice().reverse(); const hojas = [];
       for (let per = 1; per <= (salon.periodos || 4); per++) {
         const acts = todas.filter(a => (a.periodo || 1) === per); if (!acts.length) continue;
+        const capO = (a) => S.capDe(salon.id, a.tipo) || 9;
+        if (porSem) acts.sort((x, y) => S.semanaDe(x) - S.semanaDe(y) || capO(x) - capO(y) || x.fecha.localeCompare(y.fecha));
         const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
-        const filas = [['', 'Fecha'].concat(acts.map(a => dm(a.fecha))), ['', 'Tipo'].concat(acts.map(a => a.tipo)),
-          ['N°', 'Apellidos y nombres / Tema'].concat(acts.map(a => a.nombre), ['Promedio', 'Letra'])];
+        const unir = []; if (porSem) { let ini = 0; acts.forEach((a, i) => { if (i + 1 === acts.length || S.semanaDe(acts[i + 1]) !== S.semanaDe(a)) { if (i > ini) unir.push([0, ini + 2, i + 2]); ini = i + 1; } }); }
+        const filas = (porSem ? [['', 'Semana'].concat(acts.map((a, i) => i && S.semanaDe(acts[i - 1]) === S.semanaDe(a) ? '' : 'SEMANA ' + S.semanaDe(a))), ['', 'Capacidad'].concat(acts.map(a => S.capDe(salon.id, a.tipo) ? 'C' + S.capDe(salon.id, a.tipo) : ''))] : []).concat([['', 'Fecha'].concat(acts.map(a => dm(a.fecha))), ['', 'Tipo'].concat(acts.map(a => a.tipo)),
+          ['N°', 'Apellidos y nombres / Tema'].concat(acts.map(a => a.nombre), ['Promedio', 'Letra'])]);
         als.forEach((a, i) => { const p = promDe(acts, a.id); filas.push([i + 1, a.nombre].concat(acts.map(act => celda(act, a.id)), [p === null ? '' : Math.round(p * 10) / 10, S.letra(p) || ''])); });
-        hojas.push({ nombre: 'Notas ' + perNombre(salon, per), filas, cab: 3, vertical: 2, alto: Math.round(Math.min(200, Math.max(90, acts.reduce((m, a) => Math.max(m, a.nombre.length), 8) * 4.2))), anchos: [5, 34].concat(acts.map(() => 9), [9, 7]) });
+        hojas.push({ nombre: 'Notas ' + perNombre(salon, per), filas, unir, altos: porSem ? { 3: 34 } : { 1: 34 }, cab: porSem ? 5 : 3, vertical: porSem ? 4 : 2, alto: Math.round(Math.min(200, Math.max(90, acts.reduce((m, a) => Math.max(m, a.nombre.length), 8) * 4.2))), anchos: [5, 34].concat(acts.map(() => 11), [9, 7]) });
       }
       const dias = S.asistenciaSalon(salon.id); const fechas = Object.keys(dias).sort();
       const asis = [['N°', 'Apellidos y nombres'].concat(fechas.map(fecha), ['Faltas', 'Tardanzas', 'Justificadas'])];
