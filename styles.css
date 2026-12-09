@@ -977,3 +977,42 @@ html[data-rol="familia"] body { font-size: 19px; }
 .quienes-mas input { flex: 1; min-width: 0; min-height: 46px; padding: 8px 14px; border-radius: 14px; border: 2px solid #cbd5e1; background: #fff; color: #0f172a; font: inherit; }
 .quienes-mas input:focus { outline: none; border-color: #1e3a8a; }
 .quienes-mas .btn { flex: none; width: auto; min-height: 46px; padding: 8px 18px; }
+
+/* ---------- Rúbricas ---------- */
+.rubrica-caja { margin: 14px 0 6px; border-radius: 18px; background: var(--panel); box-shadow: var(--sombra); padding: 2px 14px; }
+.rubrica-caja summary { min-height: 52px; display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; color: var(--tinta); }
+.rubrica-caja summary svg { flex: none; color: var(--verde); }
+.rubrica-cont { padding-bottom: 14px; display: flex; flex-direction: column; gap: 12px; }
+.rub-scroll { overflow-x: auto; border-radius: 14px; border: 1px solid #cbd5e1; background: #fff; }
+.rub { width: 100%; min-width: 640px; border-collapse: collapse; font-size: .84rem; line-height: 1.35; color: #0f172a; }
+.rub th, .rub td { padding: 9px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; }
+.rub tr > :last-child { border-right: 0; } .rub tbody tr:last-child > * { border-bottom: 0; }
+.rub thead th { background: #1e3a8a; color: #fff; font-weight: 700; white-space: nowrap; }
+.rub thead th b { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: #fff; color: #0f172a; font-size: .74rem; }
+.rub thead .rub-AD { background: #166534; } .rub thead .rub-A { background: #1d4ed8; } .rub thead .rub-B { background: #92400e; } .rub thead .rub-C { background: #991b1b; }
+.rub tbody th { width: 17%; background: #f1f5f9; font-weight: 800; }
+.rub-crits { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+.rub-crit { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--linea); border-radius: 18px; background: var(--panel); }
+.rub-crit textarea { width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--linea); background: var(--fondo); color: var(--tinta); font: inherit; resize: vertical; }
+.rub-crit .campo > span { display: flex; align-items: center; gap: 8px; }
+#hoja-rubrica { display: none; }
+@page rubrica { size: A4 landscape; margin: 12mm; }
+@media print {
+  html.imprime-rubrica body > *:not(#hoja-rubrica) { display: none !important; }
+  html.imprime-rubrica #hoja-rubrica { display: block; page: rubrica; color: #0f172a; font: 10.5pt/1.35 "Figtree", system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hr-cab { display: flex; align-items: center; gap: 18px; padding: 12px 16px; border-radius: 12px; background: #1e3a8a; color: #fff; }
+  .hr-marca { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 12pt; white-space: nowrap; }
+  .hr-marca span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #fff; color: #1e3a8a; }
+  .hr-cab h1 { margin: 0; font-size: 17pt; line-height: 1.1; } .hr-cab p { margin: 2px 0 0; font-size: 11pt; }
+  .hr-datos, .hr-pie { display: flex; gap: 22px; margin: 12px 0; }
+  .hr-datos > div, .hr-pie > div { flex: 1; } .hr-datos small, .hr-pie small { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: .05em; color: #475569; }
+  .hr-datos b { font-size: 11pt; } .hr-linea { display: block; height: 20px; border-bottom: 1px solid #0f172a; }
+  .hr-pie { margin-top: 22px; }
+  #hoja-rubrica .rub-scroll { overflow: visible; border-color: #64748b; border-radius: 8px; }
+  #hoja-rubrica .rub { min-width: 0; font-size: 9.5pt; } #hoja-rubrica .rub th, #hoja-rubrica .rub td { border-color: #94a3b8; }
+}
+
+.rub tbody th small { display: block; margin-top: 3px; font-size: .72rem; font-weight: 600; color: #475569; }
+.rub-pts { display: block; margin-bottom: 3px; font-size: .78rem; font-weight: 800; color: #1e3a8a; }
+.rub tfoot th { background: #0f172a; color: #fff; text-align: right; font-weight: 700; border: 0; }
+.rub tfoot th { text-align: left; }

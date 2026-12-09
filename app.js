@@ -724,6 +724,7 @@
           '<div class="dictado" hidden><p class="dict-estado"></p><p class="dict-oido"></p>' +
           '<label class="campo"><span>O escríbalo de corrido y pulse Enter</span><input type="text" data-rapido placeholder="Pérez 15, Rojas 18, Soto no presentó" autocomplete="off"></label><ul class="dict-log"></ul></div></div>' +
         '<ul class="lista" data-filtrable>' + filas + '</ul><p class="ayuda sin-res" hidden>Ningún alumno coincide con la búsqueda.</p>' +
+        '<details class="rubrica-caja"><summary>' + I.print + '<span>Ver la rúbrica para calificar (opcional)</span></summary><div class="rubrica-cont">' + cajaRubrica(tipo) + '</div></details>' +
         '<p class="error" role="alert" hidden></p>' +
         '<div class="pie"><button class="btn btn-pri" type="submit">Guardar y avisar a las familias</button></div>'
         : vacio('Este salón no tiene alumnos', 'Agregue alumnos antes de poner notas.')) + '</form>' +
@@ -745,6 +746,134 @@
         '<div class="pie"><button class="btn btn-pri" type="submit">Guardar asistencia</button></div></form>'
         : vacio('Este salón no tiene alumnos', 'Agregue alumnos para tomar asistencia.')) + '</main>';
   }
+  /* ---------- Rúbricas: una genérica por tipo de actividad, que cada profesor puede cambiar en Ajustes ---------- */
+  const NIVELES = [['AD', 'Destacado'], ['A', 'Logrado'], ['B', 'En proceso'], ['C', 'En inicio']];
+  const RUB_GENERAL = '__general';
+  const RUBRICAS = {
+    'Tarea': [
+      ['Cumplimiento', 'Entrega la tarea completa y en la fecha indicada.', 'Entrega la tarea completa con un pequeño retraso o un detalle pendiente.', 'Entrega la tarea incompleta o fuera de fecha.', 'No entrega la tarea o entrega muy poco.'],
+      ['Contenido', 'Todo el desarrollo es correcto y demuestra que entendió el tema.', 'La mayor parte es correcta; tiene errores menores.', 'Tiene varios errores; entendió solo una parte del tema.', 'Casi todo es incorrecto o no corresponde a lo pedido.'],
+      ['Orden y limpieza', 'Trabajo limpio, ordenado y fácil de leer.', 'Trabajo ordenado, con pocos borrones o descuidos.', 'Trabajo poco ordenado; cuesta leerlo.', 'Trabajo desordenado o ilegible.'],
+      ['Trabajo propio', 'Se nota su esfuerzo personal y agrega ideas propias.', 'Lo hizo por su cuenta siguiendo las indicaciones.', 'Necesitó mucha ayuda o copió partes.', 'No es un trabajo propio.']],
+    'Exposición': [
+      ['Dominio del tema', 'Explica con seguridad y sin leer; responde bien las preguntas.', 'Explica el tema con pocas consultas a sus apuntes.', 'Lee la mayor parte; le cuesta responder preguntas.', 'No conoce el tema o solo lee.'],
+      ['Expresión oral', 'Habla claro, con buen volumen, y mira a sus compañeros.', 'Se le entiende bien, aunque a ratos baja la voz o la mirada.', 'Habla muy bajo o muy rápido; cuesta seguirlo.', 'Casi no se le entiende o no quiere hablar.'],
+      ['Material de apoyo', 'Su material es claro, creativo y ayuda a entender el tema.', 'Su material es correcto y lo usa al exponer.', 'Su material es pobre o casi no lo usa.', 'No trae material de apoyo.'],
+      ['Tiempo y organización', 'Presenta en orden (inicio, desarrollo y cierre) y respeta el tiempo.', 'Presenta en orden, con un pequeño desfase de tiempo.', 'Le falta orden o se pasa bastante del tiempo.', 'No se entiende el orden de la exposición.'],
+      ['Orden y limpieza', 'Su material y su presentación personal son limpios y ordenados.', 'Su material es ordenado, con pocos descuidos.', 'Su material es poco ordenado o descuidado.', 'Su material es desordenado o está sucio.']],
+    'Trabajo en clase': [
+      ['Participación', 'Participa con ganas y aporta ideas durante toda la clase.', 'Participa cuando se le pide y aporta algunas ideas.', 'Participa poco; hay que animarlo seguido.', 'No participa en la actividad.'],
+      ['Avance del trabajo', 'Termina todo el trabajo en el tiempo dado.', 'Termina casi todo el trabajo en el tiempo dado.', 'Avanza menos de la mitad del trabajo.', 'No avanza o no empieza el trabajo.'],
+      ['Calidad', 'El trabajo es correcto y cuidado.', 'El trabajo es correcto, con errores menores.', 'El trabajo tiene varios errores.', 'El trabajo no responde a lo pedido.'],
+      ['Convivencia', 'Respeta a todos, ayuda a sus compañeros y cuida los materiales.', 'Respeta las normas del salón.', 'A veces interrumpe o no respeta los turnos.', 'No respeta las normas y dificulta el trabajo de otros.'],
+      ['Orden y limpieza', 'Trabajo limpio, ordenado y fácil de leer.', 'Trabajo ordenado, con pocos borrones o descuidos.', 'Trabajo poco ordenado; cuesta leerlo.', 'Trabajo desordenado o ilegible.']],
+    'Actividad de refuerzo': [
+      ['Esfuerzo', 'Trabaja con constancia y pide ayuda cuando la necesita.', 'Trabaja la mayor parte del tiempo.', 'Trabaja solo cuando se le insiste.', 'No muestra interés en la actividad.'],
+      ['Mejora', 'Supera claramente la dificultad que tenía.', 'Mejora en buena parte lo que le costaba.', 'Mejora un poco; todavía necesita apoyo.', 'Aún no se nota mejora.'],
+      ['Cumplimiento', 'Termina toda la actividad.', 'Termina casi toda la actividad.', 'Termina una parte de la actividad.', 'No termina la actividad.'],
+      ['Orden y limpieza', 'Trabajo limpio, ordenado y fácil de leer.', 'Trabajo ordenado, con pocos borrones o descuidos.', 'Trabajo poco ordenado; cuesta leerlo.', 'Trabajo desordenado o ilegible.']],
+    'Práctica calificada': [
+      ['Comprensión', 'Entiende todo lo que se pide y lo demuestra en sus respuestas.', 'Entiende la mayoría de lo que se pide.', 'Entiende solo algunas preguntas.', 'No entiende lo que se pide.'],
+      ['Procedimiento', 'Muestra todos sus pasos de forma clara y correcta.', 'Muestra sus pasos, con errores menores.', 'Sus pasos están incompletos o confusos.', 'No muestra procedimiento.'],
+      ['Resultados', 'Casi todas sus respuestas son correctas.', 'La mayoría de sus respuestas son correctas.', 'Menos de la mitad de sus respuestas son correctas.', 'Muy pocas respuestas correctas.'],
+      ['Orden y limpieza', 'Hoja limpia y ordenada.', 'Hoja ordenada con pocos borrones.', 'Hoja poco ordenada.', 'Hoja desordenada o ilegible.']],
+    'Examen': [
+      ['Comprensión de las preguntas', 'Responde exactamente lo que se pregunta en todo el examen.', 'Responde lo que se pregunta en casi todo el examen.', 'Confunde lo que se pide en varias preguntas.', 'No responde lo que se pregunta.'],
+      ['Procedimiento o sustento', 'Explica o desarrolla todas sus respuestas correctamente.', 'Desarrolla la mayoría de sus respuestas.', 'Desarrolla pocas respuestas o lo hace con errores.', 'No desarrolla sus respuestas.'],
+      ['Respuestas correctas', 'Casi todas sus respuestas son correctas.', 'La mayoría de sus respuestas son correctas.', 'Menos de la mitad de sus respuestas son correctas.', 'Muy pocas respuestas correctas.'],
+      ['Orden y limpieza', 'Examen limpio, ordenado y con letra clara.', 'Examen ordenado, con pocos borrones.', 'Examen poco ordenado.', 'Examen desordenado o ilegible.']]
+  };
+  RUBRICAS[RUB_GENERAL] = [
+    ['Comprensión del tema', 'Demuestra que entendió todo el tema.', 'Demuestra que entendió la mayor parte del tema.', 'Entendió solo una parte del tema.', 'Todavía no entiende el tema.'],
+    ['Calidad del trabajo', 'Trabajo completo, correcto y cuidado.', 'Trabajo completo con errores menores.', 'Trabajo incompleto o con varios errores.', 'Trabajo muy incompleto o que no corresponde.'],
+    ['Responsabilidad', 'Cumple a tiempo y con todo lo pedido.', 'Cumple con un pequeño retraso o un detalle pendiente.', 'Cumple tarde o le falta buena parte.', 'No cumple con lo pedido.'],
+    ['Orden y limpieza', 'Limpio, ordenado y fácil de entender.', 'Ordenado, con pocos descuidos.', 'Poco ordenado.', 'Desordenado o ilegible.']];
+  const rubTipo = (tipo) => RUBRICAS[tipo] || S.rubricas[tipo] ? tipo : RUB_GENERAL;
+  const rubNombre = (tipo) => tipo === RUB_GENERAL ? 'Otras actividades' : tipo;
+  const rubricaDe = (tipo) => { const k = rubTipo(tipo); return S.rubricas[k] || RUBRICAS[k]; };
+  // Los puntos de todos los criterios suman 20, la nota máxima
+  function puntosRubrica(n) { const b = Math.floor(20 / n); const extra = 20 - b * n; return Array.from({ length: n }, (_, i) => { const m = b + (i < extra ? 1 : 0); return [m, Math.round(m * .8), Math.round(m * .6), Math.max(0, Math.round(m * .6) - 1)]; }); }
+  function tablaRubrica(tipo) {
+    const r = rubricaDe(tipo); const pts = puntosRubrica(r.length); const pt = (p, i) => i === 3 ? (p[3] > 0 ? '0 a ' + p[3] : '0') + ' pts' : p[i] + (p[i] === 1 ? ' pt' : ' pts');
+    return '<div class="rub-scroll"><table class="rub"><thead><tr><th scope="col">Criterio</th>' + NIVELES.map(n => '<th scope="col" class="rub-' + n[0] + '">' + n[1] + ' <b>' + n[0] + '</b></th>').join('') + '</tr></thead><tbody>' +
+      r.map((c, k) => '<tr><th scope="row">' + esc(c[0]) + '<small>hasta ' + pts[k][0] + ' pts</small></th>' + [1, 2, 3, 4].map(i => '<td><b class="rub-pts">' + pt(pts[k], i - 1) + '</b>' + esc(c[i] || '') + '</td>').join('') + '</tr>').join('') +
+      '</tbody><tfoot><tr><th scope="row" colspan="5">Nota máxima: 20 puntos (suma de todos los criterios)</th></tr></tfoot></table></div>';
+  }
+  function cajaRubrica(tipo) {
+    return '<p class="ayuda">Guía para calificar «' + esc(rubNombre(rubTipo(tipo))) + '». Úsela si le sirve; no cambia ninguna nota.</p>' + tablaRubrica(tipo) +
+      '<div class="fila-btns"><button type="button" class="btn btn-pri" data-action="rubrica-pdf">' + I.down + ' Descargar en PDF</button>' +
+      '<a class="btn btn-sec" href="#/ajustes/rubrica/' + encodeURIComponent(rubTipo(tipo)) + '">Editar esta rúbrica</a></div>';
+  }
+  // PDF de la rúbrica hecho aquí mismo (sin librerías ni ventana de imprimir): A4 echada, letra Helvetica
+  const PDF_AN = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  function pdfRubrica(tipo, tema, salon, fecha) {
+    const W = 842, H = 595, M = 36; const paginas = []; let c = '';
+    const limpio = (t) => String(t == null ? '' : t).replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7e\xa1-\xff]/g, '');
+    const ancho = (t, sz, neg) => { let w = 0; for (const ch of t) { const k = ch.normalize('NFD').charCodeAt(0); w += k >= 32 && k <= 126 ? PDF_AN[k - 32] : 556; } return w / 1000 * sz * (neg ? 1.07 : 1); };
+    const partir = (t, sz, neg, max) => { const out = []; let lin = ''; limpio(t).split(/\s+/).filter(Boolean).forEach(p => { const pr = lin ? lin + ' ' + p : p; if (ancho(pr, sz, neg) <= max || !lin) lin = pr; else { out.push(lin); lin = p; } }); if (lin) out.push(lin); return out; };
+    const col = (hex) => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+    const cad = (t) => { let o = ''; for (const ch of limpio(t)) { const k = ch.charCodeAt(0); o += k > 126 ? '\\' + k.toString(8) : (ch === '\\' || ch === '(' || ch === ')') ? '\\' + ch : ch; } return o; };
+    const caja = (x, y, w, h, fondo, borde) => { c += (fondo ? col(fondo) + ' rg ' : '') + (borde ? col(borde) + ' RG 0.6 w ' : '') + x.toFixed(1) + ' ' + (H - y - h).toFixed(1) + ' ' + w.toFixed(1) + ' ' + h.toFixed(1) + ' re ' + (fondo && borde ? 'B' : fondo ? 'f' : 'S') + '\n'; };
+    const linea = (x1, y, x2) => { c += '0.2 0.25 0.33 RG 0.7 w ' + x1.toFixed(1) + ' ' + (H - y).toFixed(1) + ' m ' + x2.toFixed(1) + ' ' + (H - y).toFixed(1) + ' l S\n'; };
+    const txt = (x, y, t, sz, neg, hex) => { c += 'BT /F' + (neg ? 2 : 1) + ' ' + sz + ' Tf ' + col(hex || '#0f172a') + ' rg ' + x.toFixed(1) + ' ' + (H - y).toFixed(1) + ' Td (' + cad(t) + ') Tj ET\n'; };
+    const r = rubricaDe(tipo); const pts = puntosRubrica(r.length); const nomTipo = tipo || 'Actividad';
+    const pt = (p, i) => i === 3 ? (p[3] > 0 ? '0 a ' + p[3] : '0') + ' pts' : p[i] + (p[i] === 1 ? ' pt' : ' pts');
+    const wC = 132, wN = (W - 2 * M - wC) / 4; const xs = [M, M + wC, M + wC + wN, M + wC + 2 * wN, M + wC + 3 * wN];
+    const COLS = ['#166534', '#1d4ed8', '#92400e', '#991b1b'];
+    const cabTabla = (y) => { caja(M, y, wC, 22, '#1e3a8a', '#64748b'); txt(M + 7, y + 14.5, 'Criterio', 9.5, true, '#ffffff'); NIVELES.forEach((n, i) => { caja(xs[i + 1], y, wN, 22, COLS[i], '#64748b'); txt(xs[i + 1] + 7, y + 14.5, n[1] + ' (' + n[0] + ')', 9.5, true, '#ffffff'); }); return y + 22; };
+    // Encabezado
+    caja(M, M, W - 2 * M, 56, '#1e3a8a'); caja(M + 14, M + 14, 28, 28, '#ffffff'); txt(M + 22.5, M + 34, 'N', 17, true, '#1e3a8a'); txt(M + 50, M + 33, 'NotaClara', 13, true, '#ffffff');
+    txt(M + 150, M + 26, 'Rúbrica de evaluación', 18, true, '#ffffff'); txt(M + 150, M + 43, nomTipo + (tema ? '  ·  ' + tema : ''), 11, false, '#ffffff');
+    const datos = [['PROFESOR(A)', S.profesor().nombre], ['SALÓN', salon ? salon.nombre : ''], ['FECHA', fecha ? fechaLarga(fecha) : ''], ['ALUMNO(A)', null]]; const wD = (W - 2 * M) / 4; let y = M + 56 + 16;
+    datos.forEach((d, i) => { const x = M + i * wD; txt(x, y, d[0], 7, false, '#475569'); if (d[1] === null) linea(x, y + 16, x + wD - 10); else txt(x, y + 14, partir(d[1], 10.5, true, wD - 12)[0] || '', 10.5, true); });
+    y = cabTabla(y + 26);
+    r.forEach((cr, k) => {
+      const nom = partir(cr[0], 9.5, true, wC - 14); const celdas = [1, 2, 3, 4].map(i => partir(cr[i] || '', 8.5, false, wN - 14));
+      const alto = Math.max(nom.length * 11.5 + 12, Math.max.apply(null, celdas.map(l => l.length)) * 10.6 + 12) + 14;
+      if (y + alto > H - M - 64) { paginas.push(c); c = ''; y = cabTabla(M); }
+      caja(M, y, wC, alto, '#f1f5f9', '#94a3b8'); nom.forEach((l, i) => txt(M + 7, y + 15 + i * 11.5, l, 9.5, true)); txt(M + 7, y + 15 + nom.length * 11.5, 'hasta ' + pts[k][0] + ' pts', 7.5, false, '#475569');
+      celdas.forEach((ls, i) => { caja(xs[i + 1], y, wN, alto, '#ffffff', '#94a3b8'); txt(xs[i + 1] + 7, y + 14, pt(pts[k], i), 8, true, '#1e3a8a'); ls.forEach((l, j) => txt(xs[i + 1] + 7, y + 26 + j * 10.6, l, 8.5, false)); });
+      y += alto;
+    });
+    caja(M, y, W - 2 * M, 20, '#0f172a'); txt(M + 7, y + 13.5, 'Nota máxima: 20 puntos (suma de todos los criterios)', 9, true, '#ffffff'); y += 20;
+    if (y + 50 > H - M) { paginas.push(c); c = ''; y = M; }
+    const wP = (W - 2 * M) / 3; ['NIVEL ALCANZADO', 'NOTA (SOBRE 20)', 'FIRMA DEL PROFESOR(A)'].forEach((t, i) => { const x = M + i * wP; linea(x, y + 38, x + wP - 16); txt(x, y + 48, t, 7, false, '#475569'); });
+    paginas.push(c);
+    // Armado del archivo
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+    const kids = []; paginas.forEach(cont => { const n = objs.length + 1; kids.push(n + ' 0 R');
+      objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (n + 1) + ' 0 R >>'); objs.push('<< /Length ' + cont.length + ' >>\nstream\n' + cont + 'endstream'); });
+    objs[1] = '<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + kids.length + ' >>';
+    let pdf = '%PDF-1.4\n'; const pos = []; objs.forEach((o, i) => { pos.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+    const xref = pdf.length; pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + pos.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+    const bytes = new Uint8Array(pdf.length); for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255; return bytes;
+  }
+  function descargarRubrica(tipo, tema, salon, fecha) {
+    const f = fecha ? fecha.split('-').reverse().join('-') : ''; const nombre = ['Rúbrica', tipo || 'Actividad', f].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, ' ') + '.pdf';
+    const url = URL.createObjectURL(new Blob([pdfRubrica(tipo, tema, salon, fecha)], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('PDF descargado: ' + nombre);
+  }
+  window.NotaClaraPdf = pdfRubrica;
+  function vRubricas() {
+    const tipos = Object.keys(CAT).concat(Object.keys(S.rubricas).filter(k => !CAT[k] && k !== RUB_GENERAL), [RUB_GENERAL]);
+    return '<section class="bloque"><h2>Mis rúbricas</h2><p class="ayuda">Cada tipo de actividad trae una rúbrica lista. Tóquela para cambiarla a su manera.</p><div class="herrams">' +
+      tipos.map(k => '<a class="herram" href="#/ajustes/rubrica/' + encodeURIComponent(k) + '">' + cat(k) + '<span class="fila-txt"><strong>' + esc(rubNombre(k)) + '</strong><small>' + (S.rubricas[k] ? 'Editada por usted' : 'Rúbrica original') + ' · ' + plural(rubricaDe(k).length, 'criterio', 'criterios') + '</small></span>' + I.go + '</a>').join('') + '</div></section>';
+  }
+  function filaCriterio(c) {
+    return '<fieldset class="rub-crit"><label class="campo"><span>Criterio</span><input type="text" data-c="0" maxlength="40" value="' + esc(c[0] || '') + '" placeholder="Por ejemplo: Creatividad"></label>' +
+      NIVELES.map((n, i) => '<label class="campo"><span><b class="chip chip-' + n[0] + '">' + n[0] + '</b> ' + n[1] + '</span><textarea data-c="' + (i + 1) + '" rows="2" maxlength="160">' + esc(c[i + 1] || '') + '</textarea></label>').join('') +
+      '<button type="button" class="btn btn-link" data-action="rub-quitar">Quitar este criterio</button></fieldset>';
+  }
+  function vRubricaEditar(tipo) {
+    const propia = !!S.rubricas[tipo];
+    return barra('Rúbrica: ' + rubNombre(tipo), '/ajustes') + '<main><form data-form="rubrica" data-tipo="' + esc(tipo) + '" novalidate>' +
+      '<p class="ayuda">Cambie los textos, quite criterios o agregue los suyos. Se usa en todas sus actividades de este tipo.</p>' +
+      '<div class="rub-crits">' + rubricaDe(tipo).map(filaCriterio).join('') + '</div>' +
+      '<button type="button" class="btn btn-sec" data-action="rub-agregar">' + I.plus + ' Agregar criterio</button>' +
+      '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar rúbrica</button></form>' +
+      (propia ? '<button class="btn btn-link" data-action="rub-original" data-tipo="' + esc(tipo) + '">Volver a la rúbrica original</button>' : '') + '</main>';
+  }
   function vAjustes() {
     const e = S.escala;
     return barra('Ajustes', '/salones') + '<main><form data-form="ajustes" novalidate><h2>Mis datos</h2>' +
@@ -752,7 +881,7 @@
       '<fieldset class="escala"><legend>Promedio en letras</legend><p class="ayuda">Nota mínima para cada letra. Lo demás es C.</p>' +
       ['AD', 'A', 'B'].map(l => '<label><span class="chip chip-' + l + '"><b>' + l + '</b></span> desde <input name="' + l + '" type="number" min="1" max="20" value="' + e[l] + '"></label>').join('') + '</fieldset>' +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar cambios</button></form>' +
-      temas() + formClave() +
+      vRubricas() + temas() + formClave() +
       '<section class="bloque"><h2>Copia de seguridad</h2><p class="ayuda">Guarde un archivo con todos sus cursos, alumnos, notas y asistencia. Si cambia de celular o se borran los datos, lo restaura desde ese archivo.</p>' +
         '<div class="fila-btns"><button type="button" class="btn btn-pri" data-action="copia-guardar">' + I.down + ' Guardar copia</button>' +
         '<label class="btn btn-sec subir">' + I.up + ' Restaurar una copia<input type="file" class="oculto" accept=".json,application/json" data-change="copia-restaurar"></label></div></section>' +
@@ -820,7 +949,7 @@
           : r[2] === 'alumnos-nuevo' ? vAlumnosNuevo(salon) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
           : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : vAlumnos(salon);
       } else if (r[0] === 'salon-nuevo') html = vSalonNuevo();
-      else if (r[0] === 'ajustes') html = vAjustes();
+      else if (r[0] === 'ajustes') html = r[1] === 'rubrica' && r[2] ? vRubricaEditar(decodeURIComponent(r[2])) : vAjustes();
       else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
       else if (act && S.salon(act.salonId).profesorId === ses.id) html = vActividad(S.salon(act.salonId), act);
       else html = vSalones();
@@ -1046,6 +1175,11 @@
       const mapa = {}; f.querySelectorAll('input[type=radio]:checked').forEach(i => { mapa[i.name.slice(3)] = i.value; });
       S.guardarAsistencia(f.dataset.salon, f.dataset.dia, mapa); toast('Asistencia guardada'); render();
     },
+    'rubrica'(f) {
+      const crits = [...f.querySelectorAll('.rub-crit')].map(x => [0, 1, 2, 3, 4].map(i => x.querySelector('[data-c="' + i + '"]').value.trim())).filter(c => c[0]);
+      if (!crits.length) return error(f, 'Deje al menos un criterio con nombre.');
+      S.guardarRubrica(f.dataset.tipo, crits); toast('Rúbrica guardada'); ir('/ajustes');
+    },
     'ajustes'(f, d) {
       const e = { AD: Number(d.AD), A: Number(d.A), B: Number(d.B) };
       if (!d.nombre.trim()) return error(f, 'Escriba su nombre.');
@@ -1060,6 +1194,13 @@
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
+    'rubrica-pdf'(b) {
+      const f = b.closest('form'); const sel = f.querySelector('input[name=tipo]:checked'); let tipo = sel ? sel.value : ''; if (tipo === '__otro') tipo = f.tipoOtro.value.trim();
+      descargarRubrica(tipo, f.nombre.value.trim(), S.salon(f.dataset.salon), f.fecha.value);
+    },
+    'rub-agregar'() { const c = app.querySelector('.rub-crits'); c.insertAdjacentHTML('beforeend', filaCriterio([])); c.lastElementChild.querySelector('input').focus(); },
+    'rub-quitar'(b) { b.closest('.rub-crit').remove(); },
+    'rub-original'(b) { S.guardarRubrica(b.dataset.tipo, null); toast('Rúbrica original restaurada'); render(); },
     'cuantos-dados'(b) { if (lanzando) return; localStorage.setItem('notaclara.dados', b.dataset.v); const c = app.querySelector('.dados'); c.innerHTML = caraDado(5) + (b.dataset.v === '2' ? caraDado(2) : ''); b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); app.querySelector('.dado-suma').textContent = 'Toque «Lanzar»'; },
     'lanzar'() {
       if (lanzando) return; Sonido.preparar(); const c = app.querySelector('.dados'); const n = cuantosDados(); const azar = () => 1 + Math.floor(Math.random() * 6);
@@ -1236,6 +1377,7 @@
   });
   document.addEventListener('change', e => {
     const t = e.target;
+    if (t.name === 'tipo' || t.name === 'tipoOtro') { const c = t.form && t.form.querySelector('.rubrica-cont'); if (c) { const sel = t.form.querySelector('input[name=tipo]:checked'); c.innerHTML = cajaRubrica(sel && sel.value !== '__otro' ? sel.value : t.form.tipoOtro.value.trim()); } }
     if (t.dataset.change === 'dia-asistencia' && t.value) ir('/salon/' + t.dataset.salon + '/asistencia/' + t.value);
     if (t.dataset.change === 'copia-restaurar' && t.files[0]) {
       const f = t.files[0]; t.value = '';

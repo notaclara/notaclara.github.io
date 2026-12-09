@@ -21,6 +21,7 @@
     admins: [], profesores: [], salones: [], alumnos: [], actividades: [],
     notas: {}, asistencia: {}, novedades: [], avisos: [],
     escala: { AD: 18, A: 14, B: 11 },
+    rubricas: {},
     sesion: null
   });
 
@@ -211,7 +212,7 @@
   // Lo que le toca a la nube de un profesor: su ficha, un documento por curso y uno por alumno (el que lee la familia)
   function docsProfesor() {
     const uid = db.sesion.id; const p = S.profesor(uid); const docs = {};
-    docs['profesores/' + uid] = { nombre: p.nombre, json: JSON.stringify({ escala: db.escala, salones: db.salones.length, alumnos: db.alumnos.length, uso: db.uso || null }) };
+    docs['profesores/' + uid] = { nombre: p.nombre, json: JSON.stringify({ escala: db.escala, rubricas: db.rubricas || {}, salones: db.salones.length, alumnos: db.alumnos.length, uso: db.uso || null }) };
     db.salones.forEach(s => {
       const als = db.alumnos.filter(a => a.salonId === s.id);
       const acts = db.actividades.filter(a => a.salonId === s.id);
@@ -266,10 +267,10 @@
     if (!p || p.activo === false || vencido(p)) { S.salir(); if (S.alCambiar) S.alCambiar(); return; }
     const r = await Promise.all([N.buscar(t, 'salones', 'profesorId', uid), N.buscar(t, 'familias', 'profesorId', uid)]);
     if (marca !== cambios || db.sesion !== ses) return; // se editó algo mientras bajaba: manda lo local
-    const foto = () => JSON.stringify([db.profesores, db.salones, db.alumnos, db.actividades, db.notas, db.asistencia, db.avisos, db.escala]);
+    const foto = () => JSON.stringify([db.profesores, db.salones, db.alumnos, db.actividades, db.notas, db.asistencia, db.avisos, db.escala, db.rubricas || {}]);
     const antes = foto(); const n = vacio(); n.sesion = ses;
     n.profesores = [{ id: uid, nombre: p.nombre, email: p.email, activo: true, vence: p.vence || 0 }];
-    try { const x = JSON.parse(p.json || '{}'); if (x.escala) n.escala = x.escala; if (x.uso) n.uso = x.uso; } catch (e) { /* ficha sin datos todavía */ }
+    try { const x = JSON.parse(p.json || '{}'); if (x.escala) n.escala = x.escala; if (x.rubricas) n.rubricas = x.rubricas; if (x.uso) n.uso = x.uso; } catch (e) { /* ficha sin datos todavía */ }
     r[0].forEach(d => {
       let j; try { j = JSON.parse(d.json); } catch (e) { return; }
       n.salones.push(j.salon); (j.alumnos || []).forEach(a => n.alumnos.push(a)); (j.actividades || []).forEach(a => n.actividades.push(a));
@@ -614,6 +615,8 @@
       return S.actividades(a.salonId).filter(act => { const n = S.nota(act.id, alumnoId); return n && n.np; }).length;
     },
     guardarEscala(e) { db.escala = e; guardar(); },
+    get rubricas() { return db.rubricas || {}; },
+    guardarRubrica(tipo, r) { if (!db.rubricas) db.rubricas = {}; if (r) db.rubricas[tipo] = r; else delete db.rubricas[tipo]; guardar(); },
 
     // Tipos de actividad: los fijos más los que el profesor haya escrito en "Otro"
     tiposDe(salonId) {
