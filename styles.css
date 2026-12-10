@@ -525,6 +525,9 @@ form h2 .chip { margin-left: 6px; font-size: .84rem; vertical-align: middle; ani
 
 .cat-6 { background: var(--verde-claro); color: var(--verde-osc); }
 .campo-otro { margin-top: 12px; animation: sube .3s var(--suave) both; }
+.tipos .campo-otro { cursor: auto; }
+.tipos .campo-otro > span { display: block; min-height: 0; padding: 0; background: none; border: 0; border-radius: 0; font-size: .94rem; }
+.tipos .campo-otro input { position: static; opacity: 1; inset: auto; cursor: text; }
 
 /* Hojas para imprimir: registro auxiliar e informe */
 .hoja-cab h1 { font-size: 1.25rem; line-height: 1.2; }
