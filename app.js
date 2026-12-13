@@ -1042,12 +1042,12 @@
   }
 
   /* ---------- Vista de prueba: dura 10 minutos y no deja poner nombres propios ---------- */
-  const PRUEBA_SEG = 600, PRUEBA_CADA = 24 * 3600, PRUEBA_K = 'notaclara.prueba'; // segundos de prueba y cada cuánto se puede repetir en el mismo aparato
+  const PRUEBA_SEG = 600, PRUEBA_CADA = PRUEBA_SEG + 300, PRUEBA_K = 'notaclara.prueba'; // segundos de prueba, y la espera de 5 minutos para volver a entrar
   // En la computadora de desarrollo no hay límite, para poder probar; con ?limite en la dirección sí se aplica.
   const PRUEBA_LIMITE = !/^(localhost|127\.|192\.168\.|\[::1\])/.test(location.hostname) || /[?&]limite\b/.test(location.search);
   const CANDADO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   const enPrueba = () => { const x = S.sesion; return !!x && (S.simulando || /^demo-/.test(String(x.id || (x.hijos && x.hijos[0]) || ''))); };
-  function pruebaVa() { const i = Number(localStorage.getItem(PRUEBA_K)) || 0, d = (Date.now() - i) / 1000; return i && d >= 0 && d < PRUEBA_CADA ? d : -1; } // segundos desde que empezó; -1 si hoy no se ha usado
+  function pruebaVa() { const i = Number(localStorage.getItem(PRUEBA_K)) || 0, d = (Date.now() - i) / 1000; return i && d >= 0 && d < PRUEBA_CADA ? d : -1; } // segundos desde que empezó; -1 si se puede empezar una nueva
   const pruebaVencida = () => PRUEBA_LIMITE && pruebaVa() >= PRUEBA_SEG;
   const pruebaQueda = () => { const q = Math.max(0, Math.ceil(PRUEBA_SEG - Math.max(0, pruebaVa()))); return Math.floor(q / 60) + ':' + String(q % 60).padStart(2, '0'); };
   let pruebaReloj = 0, pruebaAviso = false;
@@ -1056,7 +1056,7 @@
     if (S.simulando) S.salirSimulacion(); else if (enPrueba()) S.salir(); if (location.hash === '#/prueba-fin') render(); else ir('/prueba-fin');
   }
   function pruebaTic() {
-    if (!enPrueba()) { clearInterval(pruebaReloj); pruebaReloj = 0; return; } if (pruebaVencida()) return pruebaTerminar();
+    if (!enPrueba()) { clearInterval(pruebaReloj); pruebaReloj = 0; return; } if (pruebaVencida() || pruebaVa() < 0) return pruebaTerminar(); // el -1 es por si el aparato durmió más que la espera
     const q = PRUEBA_SEG - pruebaVa(), z = app.querySelector('.completa'); if (q <= 60 && !pruebaAviso) { pruebaAviso = true; toast('La prueba termina en 1 minuto'); }
     if (z && !z.querySelector('.prueba-mini')) z.insertAdjacentHTML('beforeend', '<span class="prueba-mini">Prueba <b class="prueba-t"></b></span>'); // en pantalla completa la cinta no se ve
     document.querySelectorAll('.prueba-t').forEach(e => { e.textContent = pruebaQueda(); e.classList.toggle('poco', q <= 60); });
@@ -1064,10 +1064,11 @@
   function pruebaEmpezar() { if (!PRUEBA_LIMITE || pruebaReloj) return; if (pruebaVa() < 0) { localStorage.setItem(PRUEBA_K, Date.now()); pruebaAviso = false; } pruebaReloj = setInterval(pruebaTic, 500); }
   const PRUEBA_NO = 'En la vista de prueba solo se usan los alumnos de ejemplo';
   const portada = '<div class="portada"><img src="icon.svg" alt="" width="72" height="72"><strong>NotaClara</strong><span>Notas y asistencia al día</span></div>';
+  const pruebaFalta = () => { const q = pruebaVa() < 0 ? 0 : Math.max(0, Math.ceil(PRUEBA_CADA - pruebaVa())); return q && Math.floor(q / 60) + ':' + String(q % 60).padStart(2, '0'); };
+  const pruebaOtra = () => { const q = pruebaFalta(); return q ? '<p class="ayuda centro">Podrá volver a entrar a la prueba en <b class="prueba-t">' + q + '</b></p>' : '<a class="btn btn-sec" href="#/simular/profesor">Volver a entrar a la prueba</a>'; };
   function vPruebaFin() {
-    const h = Math.max(1, Math.ceil((PRUEBA_CADA - Math.max(0, pruebaVa())) / 3600));
-    return portada + '<main class="entrada"><section class="panel prueba-fin"><h1 tabindex="-1" class="prueba-h">Terminó la vista de prueba</h1><p>Para usar NotaClara con sus propios alumnos, solicite su cuenta a NotaClara.</p><a class="btn btn-pri" href="#/entrar/profesor">Ya tengo cuenta</a>' +
-      (pruebaVa() < 0 ? '' : '<p class="ayuda centro">Podrá abrir la prueba otra vez en ' + plural(h, 'hora', 'horas') + '.</p>') + '</section></main>';
+    const iv = setInterval(() => { const z = app.querySelector('.prueba-otra'); if (location.hash !== '#/prueba-fin') return clearInterval(iv); if (!z) return; const h = pruebaOtra(); if (z.innerHTML !== h) z.innerHTML = h; if (!pruebaFalta()) clearInterval(iv); }, 500);
+    return portada + '<main class="entrada"><section class="panel prueba-fin"><h1 tabindex="-1" class="prueba-h">Terminó la vista de prueba</h1><p>Para usar NotaClara con sus propios alumnos, solicite su cuenta a NotaClara.</p><a class="btn btn-pri" href="#/entrar/profesor">Ya tengo cuenta</a><div class="prueba-otra">' + pruebaOtra() + '</div></section></main>';
   }
   // La pantalla se ve completa pero apagada: así se sabe que con una cuenta sí se puede
   const vBloqueada = (html) => html.replace(/<(input|textarea|select)\b/g, '<$1 disabled').replace(/<button([^>]*type="submit")/g, '<button disabled$1').replace(/<main([^>]*)>/, '<main$1><p class="prueba-nota">' + CANDADO + '<span><strong>Disponible con su cuenta.</strong> En la prueba solo se usan los alumnos de ejemplo.</span></p>');
