@@ -89,12 +89,33 @@
       (S.sesion && !/data-action="salir/.test(extra || '') ? '<button class="icon-btn bar-salir" data-action="salir-barra" aria-label="Cerrar sesión" title="Cerrar sesión">' + I.out + '<span>Salir</span></button>' : '') + '</header>';
   }
   /* Navegación del aula: barra fija abajo, al alcance del pulgar, con "Poner notas" siempre al centro */
+  // Título con el nombre del curso: si hay más de uno, al tocarlo se cambia de curso sin salir de la sección
+  let dlgCurso = null;
+  function barraCurso(salon, seccion) {
+    if (S.salones().length < 2) return barra(salon.nombre, '/salones');
+    return barra(salon.nombre, '/salones').replace(/<h1 tabindex="-1">[\s\S]*?<\/h1>/, () => '<h1 tabindex="-1"><button type="button" class="cambia" data-action="cambiar-curso" data-id="' + salon.id + '" data-sec="' + seccion + '" aria-haspopup="dialog" aria-label="' + esc(salon.nombre) + '. Cambiar de curso"><span>' + esc(salon.nombre) + '</span>' + svg('<path d="M6 9l6 6 6-6"/>') + '</button></h1>');
+  }
+  function abrirCursos(id, sec) {
+    if (dlgCurso) dlgCurso.remove();
+    dlgCurso = document.createElement('dialog'); dlgCurso.className = 'hoja-cursos'; dlgCurso.setAttribute('aria-label', 'Cambiar de curso');
+    dlgCurso.innerHTML = '<h2>Cambiar de curso</h2><ul>' + S.salones().map((s, i) => '<li><a href="#/salon/' + s.id + '/' + sec + '"' + (s.id === id ? ' aria-current="true"' : '') + '><span class="avatar av-' + (i % 4) + '" aria-hidden="true">' + esc(s.nombre.trim().slice(0, 2)) + '</span><strong>' + esc(s.nombre) + '</strong>' + (s.id === id ? I.ok : '') + '</a></li>').join('') + '</ul><button type="button" class="btn btn-sec">Cerrar</button>';
+    dlgCurso.addEventListener('click', e => { if (e.target === dlgCurso || e.target.closest('button, a')) dlgCurso.close(); });
+    document.body.appendChild(dlgCurso); dlgCurso.showModal();
+  }
+  function vMas(salon) {
+    const b = '/salon/' + salon.id; const grupo = (t, h) => '<section class="bloque"><h2>' + t + '</h2><div class="herrams">' + h + '</div></section>';
+    return barraCurso(salon, 'mas') + tabs(salon.id, 'mas') + '<main>' +
+      grupo('Para la clase', herramienta(b + '/herramientas', I.dado, 'Juegos y herramientas', 'Ruleta, bingo, millonario y más')) +
+      grupo('Para las familias', herramienta(b + '/avisos', I.bell, 'Avisos', 'Avisar de un examen o una tarea') + herramienta(b + '/accesos', I.print, 'Accesos', 'Usuarios y contraseñas para repartir')) +
+      grupo('Del curso', herramienta(b + '/alumnos-nuevo', I.plus, 'Agregar alumnos', 'Desde Excel o escribiendo') + herramienta(b + '/semanas', I.cal, 'Semanas y capacidades', 'Cuándo empieza y termina el periodo') +
+        (S.actividades(salon.id).length ? herramienta(b + '/registro', I.lista, 'Registro auxiliar', 'La hoja de notas para imprimir') : '')) + '</main>';
+  }
   function tabs(salonId, activo) {
     const base = '#/salon/' + salonId + '/';
     const item = (id, txt, ico) => '<a href="' + base + id + '"' + (id === activo ? ' aria-current="page"' : '') + '>' + ico + '<span>' + txt + '</span></a>';
     return '<nav class="nav-abajo" aria-label="Secciones del salón">' + item('alumnos', 'Alumnos', I.grupo) + item('notas', 'Notas', I.lista) +
       '<a class="nav-mas" href="' + base + 'actividad-nueva" aria-label="Poner notas">' + I.plus + '<span>Poner notas</span></a>' +
-      item('asistencia', 'Asistencia', I.cal) + item('avisos', 'Avisos', I.bell) + '</nav>';
+      item('asistencia', 'Asistencia', I.cal) + item('mas', 'Más', svg('<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>')) + '</nav>';
   }
   function vacio(titulo, texto) { return '<div class="vacio"><h2>' + titulo + '</h2><p>' + texto + '</p></div>'; }
   const OJO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="ojo-raya" d="M4 4l16 16"/></svg>';
@@ -270,7 +291,7 @@
         '<span class="fila-txt"><strong>' + esc(s.nombre) + '</strong><small>' + plural(r.total, 'alumno', 'alumnos') + ' · ' + perNombre(s, s.actual || 1) + '</small></span>' + I.go + '</a>' +
         (r.total ? '<dl class="curso-datos solo"><div><dd>' + num(r.prom) + '</dd><dt>Promedio del salón</dt></div></dl>' +
           '<div class="curso-acc"><a href="' + base + 'actividad-nueva">' + I.plus + '<span>Poner notas</span></a>' +
-          '<a href="' + base + 'asistencia"' + (tomada ? ' class="hecho"' : '') + '>' + (tomada ? I.ok : I.cal) + '<span>' + (tomada ? 'Asistencia lista' : 'Tomar asistencia') + '</span></a></div>'
+          '<a href="' + base + 'asistencia"' + (tomada ? ' class="hecho"' : '') + '>' + (tomada ? I.ok : I.cal) + '<span>' + (tomada ? 'Asistencia lista' : 'Tomar asistencia') + '</span></a><a class="juegos" href="' + base + 'herramientas">' + I.dado + '<span>Juegos y herramientas</span></a></div>'
           : '<div class="curso-acc"><a href="' + base + 'alumnos-nuevo">' + I.plus + '<span>Agregar alumnos</span></a></div>') + '</article>';
     }).join('') + '</div>'
       : vacio('Cree su primer salón', 'Un salón es un grupo de alumnos en un curso, por ejemplo “3ro B · Matemática”.');
@@ -307,12 +328,8 @@
       }).join('') + '</ul><p class="ayuda sin-res" hidden>Ningún alumno coincide con la búsqueda.</p>'
       : vacio('Aún no hay alumnos', 'Agregue la lista del salón. Puede pegarla completa desde Excel o WhatsApp.');
     const base = '/salon/' + salon.id;
-    return barra(salon.nombre, '/salones') + tabs(salon.id, 'alumnos') + '<main>' + periodos(salon) + gSalon(salon) + cuerpo +
-      (als.length ? '<section class="bloque"><h2>Herramientas</h2><div class="herrams">' +
-        herramienta(base + '/alumnos-nuevo', I.plus, 'Agregar alumnos', 'Desde Excel o escribiendo') +
-        herramienta(base + '/herramientas', I.dado, 'Herramientas adicionales', 'Ruleta, bingo, millonario y más') +
-        herramienta(base + '/accesos', I.print, 'Accesos para las familias', 'Usuarios y contraseñas para repartir') + '</div></section>'
-        : '<a class="btn btn-pri" href="#' + base + '/alumnos-nuevo">' + I.plus + ' Agregar alumnos</a>') + '</main>';
+    return barraCurso(salon, 'alumnos') + tabs(salon.id, 'alumnos') + '<main>' + periodos(salon) + gSalon(salon) + cuerpo +
+      '<a class="btn ' + (als.length ? 'btn-sec' : 'btn-pri') + '" href="#' + base + '/alumnos-nuevo">' + I.plus + ' Agregar alumnos</a></main>';
   }
   const faltan = (iso) => { const p = iso.split('-').map(Number), h = S.hoy().split('-').map(Number); const n = Math.round((new Date(p[0], p[1] - 1, p[2]) - new Date(h[0], h[1] - 1, h[2])) / 864e5); return n <= 0 ? 'Hoy' : n === 1 ? 'Mañana' : 'En ' + n + ' días'; };
   const filaAviso = (v, borrar) => '<li class="fila">' + cat(v.tipo) + '<span class="fila-txt"><strong>' + esc(v.nombre) + '</strong><small>' + esc(v.tipo) + ' · ' + fechaLarga(v.fecha) + '</small></span><span class="pronto">' + faltan(v.fecha) + '</span>' +
@@ -320,7 +337,7 @@
   function vAvisos(salon) {
     const lista = S.avisos(salon.id); const man = new Date(); man.setDate(man.getDate() + 1);
     const iso = man.getFullYear() + '-' + String(man.getMonth() + 1).padStart(2, '0') + '-' + String(man.getDate()).padStart(2, '0');
-    return barra(salon.nombre, '/salones') + tabs(salon.id, 'avisos') + '<main><form data-form="aviso" data-salon="' + salon.id + '" novalidate>' +
+    return barraCurso(salon, 'avisos') + tabs(salon.id, 'mas') + '<main><form data-form="aviso" data-salon="' + salon.id + '" novalidate>' +
       '<fieldset class="tipos"><legend>¿Qué viene?</legend><div class="tipos-g">' + S.tiposDe(salon.id).map((c, i) =>
         '<label><input type="radio" name="tipo" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + cat(c) + esc(c) + '</span></label>').join('') +
         '<label><input type="radio" name="tipo" value="__otro"><span>' + cat('') + 'Otro (escribirlo)</span></label></div>' +
@@ -541,7 +558,7 @@
   const MODOS = { rapido: 'Sorteo rápido', ruleta: 'Ruleta', patos: 'Carrera de patitos', grupos: 'Formar grupos' };
   function vHerramientas(salon) {
     const base = '/salon/' + salon.id; const t = (href, emo, titulo, texto, k) => '<a class="tile tile-' + k + '" href="#' + base + href + '"><span class="tile-emo" aria-hidden="true">' + emo + '</span><strong>' + titulo + '</strong><small>' + texto + '</small></a>';
-    return barra('Herramientas adicionales', base + '/alumnos') + '<main><section class="bloque"><p class="ayuda">Para usar en clase con ' + esc(salon.nombre || 'este salón') + '. Todas se pueden poner en pantalla completa.</p><div class="tiles">' +
+    return barra('Juegos y herramientas', base + '/mas') + tabs(salon.id, 'mas') + '<main><section class="bloque"><p class="ayuda">Para usar en clase con ' + esc(salon.nombre || 'este salón') + '. Todas se pueden poner en pantalla completa.</p><div class="tiles">' +
       t('/sorteo/ruleta', '🎡', 'Ruleta', 'Gira y sale un alumno', 1) +
       t('/sorteo/patos', '🦆', 'Carrera de patitos', 'Gana el primero o el último', 2) +
       t('/sorteo/rapido', '⚡', 'Sorteo rápido', 'Un nombre al toque', 3) +
@@ -702,7 +719,7 @@
   }
   function vAccesos(salon) {
     const als = S.alumnos(salon.id); const url = location.origin + location.pathname;
-    return barra('Accesos para las familias', '/salon/' + salon.id + '/alumnos') + '<main class="accesos">' + notaAcceso() +
+    return barra('Accesos para las familias', '/salon/' + salon.id + '/mas') + '<main class="accesos">' + notaAcceso() +
       '<p class="ayuda no-print">Imprima esta hoja, recorte y entregue un papel a cada familia.</p>' +
       '<button class="btn btn-pri no-print" data-action="imprimir">' + I.print + ' Imprimir</button>' +
       '<div class="tiras">' + als.map(a => '<div class="tira"><strong>' + esc(a.nombre) + '</strong><span>' + esc(salon.nombre) + ' · NotaClara</span>' +
@@ -780,7 +797,7 @@
         '</small>' + (np ? '<small class="aviso">' + np + ' no ' + (np === 1 ? 'presentó' : 'presentaron') + '</small>' : '') + '</span>' + (con ? chip(suma / con) : '') + '</a></li>';
     }).join('') + '</ul>'
       : vacio('Aún no hay actividades', 'Elija el tipo, escriba el tema y ponga las notas. Las familias reciben el aviso al guardar.');
-    return barra(salon.nombre, '/salones') + tabs(salon.id, 'notas') + '<main>' + periodos(salon) +
+    return barraCurso(salon, 'notas') + tabs(salon.id, 'notas') + '<main>' + periodos(salon) +
       cuerpo +
       '<a class="btn btn-sec" href="#/salon/' + salon.id + '/semanas">' + I.cal + ' Semanas y capacidades</a>' +
       (acts.length ? '<div class="excel-op"><p>Descargar en Excel</p><button class="btn btn-sec" data-action="excel" data-modo="semana" data-id="' + salon.id + '">' + I.down + ' Por semana y capacidades</button>' +
@@ -843,7 +860,7 @@
         '<ul class="lista" data-filtrable>' + filas + '</ul><p class="ayuda sin-res" hidden>Ningún alumno coincide con la búsqueda.</p>' +
         '<details class="rubrica-caja"><summary>' + I.print + '<span>Ver la rúbrica para calificar (opcional)</span></summary><div class="rubrica-cont">' + cajaRubrica(tipo) + '</div></details>' +
         '<p class="error" role="alert" hidden></p>' +
-        '<div class="pie"><button class="btn btn-pri" type="submit">Guardar y avisar a las familias</button></div>' + tecladoHtml()
+        '<div class="pie' + (tecTactil() ? ' pie-tec' : '') + '">' + (tecTactil() ? '<button type="button" class="btn btn-sec tec-volver" data-action="tec-volver" aria-label="Abrir el teclado de notas">0–20</button>' : '') + '<button class="btn btn-pri" type="submit">Guardar y avisar a las familias</button></div>' + tecladoHtml()
         : vacio('Este salón no tiene alumnos', 'Agregue alumnos antes de poner notas.')) + '</form>' +
       (act ? '<button class="btn btn-peligro" data-action="borrar-actividad" data-id="' + act.id + '">Eliminar esta actividad</button>' : '') + '</main>';
   }
@@ -855,7 +872,7 @@
         '<span class="opc" role="radiogroup" aria-label="Asistencia de ' + esc(a.nombre) + '">' + Object.keys(ESTADOS).map(k =>
           '<label class="opc-' + k + '"><input type="radio" name="as-' + a.id + '" value="' + k + '"' + (k === e ? ' checked' : '') + '><span title="' + ESTADOS[k] + '">' + (k === 'J' ? 'Justif.' : ESTADOS[k]) + '</span></label>').join('') + '</span></li>';
     }).join('');
-    return barra(salon.nombre, '/salones') + tabs(salon.id, 'asistencia') + '<main class="con-pie">' +
+    return barraCurso(salon, 'asistencia') + tabs(salon.id, 'asistencia') + '<main class="con-pie">' +
       '<label class="campo campo-fecha"><span>Día</span><input type="date" data-change="dia-asistencia" data-salon="' + salon.id + '" value="' + dia + '" max="' + S.hoy() + '"></label>' +
       (als.length ? '<p class="ayuda">' + (reg ? 'Asistencia ya guardada. Puede corregirla.' : 'Todos empiezan como presentes. Marque solo a quien faltó o llegó tarde.') + '</p>' +
         '<div class="herr"><div class="herr-fila">' + buscador('Buscar alumno') + '</div></div>' +
@@ -1078,6 +1095,7 @@
 
   /* ---------- Rutas ---------- */
   function render() {
+    guardarBorrador(); if (dlgCurso) dlgCurso.remove();
     document.documentElement.classList.remove('con-completa');
     pararDictado(); pararRuido(false); pausarTempo(); pararAlarma(); Bingo.parar(); Millon.parar(); document.documentElement.classList.remove('con-teclado', 'con-podio');
     const r = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
@@ -1098,7 +1116,7 @@
       if (salon && salon.profesorId === ses.id) {
         html = r[2] === 'notas' ? vNotas(salon) : r[2] === 'asistencia' ? vAsistencia(salon, r[3])
           : r[2] === 'alumnos-nuevo' ? (enPrueba() ? vBloqueada(vAlumnosNuevo(salon)) : vAlumnosNuevo(salon)) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
-          : r[2] === 'temas' ? vTemas(salon) : r[2] === 'semanas' ? vSemanas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : r[2] === 'bingo' ? Bingo.vista(salon, r[3], r[4]) : r[2] === 'millon' ? Millon.vista(salon, r[3]) : vAlumnos(salon);
+          : r[2] === 'temas' ? vTemas(salon) : r[2] === 'semanas' ? vSemanas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'mas' ? vMas(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : r[2] === 'bingo' ? Bingo.vista(salon, r[3], r[4]) : r[2] === 'millon' ? Millon.vista(salon, r[3]) : vAlumnos(salon);
       } else if (r[0] === 'salon-nuevo') html = enPrueba() ? vBloqueada(vSalonNuevo()) : vSalonNuevo();
       else if (r[0] === 'ajustes') html = r[1] === 'rubrica' && r[2] ? vRubricaEditar(decodeURIComponent(r[2])) : vAjustes();
       else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
@@ -1114,7 +1132,7 @@
         html = vHijo(S.alumno(id)); despues = () => S.marcarVisto(id);
       }
     }
-    const pintar = () => { app.innerHTML = html; window.scrollTo(0, 0); animar(); contar(); if (despues) despues(); };
+    const pintar = () => { app.innerHTML = html; traerBorrador(); window.scrollTo(0, 0); animar(); contar(); if (despues) despues(); };
     if (app.firstChild && document.startViewTransition && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { let ya = false; const una = () => { if (!ya) { ya = true; pintar(); } }, vt = document.startViewTransition(una); setTimeout(() => { if (!ya) { una(); vt.skipTransition(); } }, 400); /* si el navegador demora la transición, la pantalla cambia igual */ [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } else pintar();
   }
   function animar() {
@@ -1134,6 +1152,32 @@
       (function paso(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(paso); })(t0);
     });
   }
+
+  /* ---------- Notas sin guardar: si sale de la pantalla (o se cierra la app) se guardan y vuelven al regresar ---------- */
+  let notasBase = '';
+  const borrK = (f) => 'notaclara.borrador.' + S.sesion.id + '.' + (f.dataset.act || f.dataset.salon);
+  function leerNotas(f) {
+    const o = { tipo: (f.querySelector('input[name=tipo]:checked') || {}).value || '', otro: f.elements.tipoOtro.value, nombre: f.elements.nombre.value, fecha: f.elements.fecha.value, n: {} };
+    f.querySelectorAll('.fila-nota').forEach(li => { const np = li.querySelector('.np input').checked, v = li.querySelector('.in-nota').value.trim(); if (np || v) o.n[li.dataset.alumno] = np ? 'np' : v; });
+    return o;
+  }
+  function guardarBorrador() {
+    const f = app.querySelector('form[data-form=notas]'); if (!f || f.dataset.listo || !S.sesion || S.sesion.rol !== 'profesor' || (f.dataset.act && !S.actividad(f.dataset.act))) return;
+    const o = leerNotas(f); if (JSON.stringify(o) === notasBase) return;
+    try { localStorage.setItem(borrK(f), JSON.stringify({ t: Date.now(), o })); } catch (e) { /* sin espacio */ }
+  }
+  function traerBorrador() {
+    const f = app.querySelector('form[data-form=notas]'); if (!f || !f.elements.nombre) return;
+    notasBase = JSON.stringify(leerNotas(f)); let b; try { b = JSON.parse(localStorage.getItem(borrK(f))); } catch (e) { /* dañado */ }
+    if (!b || Date.now() - b.t > 864e5) return localStorage.removeItem(borrK(f));
+    const o = b.o, r = [...f.querySelectorAll('input[name=tipo]')].find(x => x.value === o.tipo); if (r) r.checked = true;
+    f.elements.tipoOtro.value = o.otro; f.querySelector('.campo-otro').hidden = o.tipo !== '__otro'; f.elements.nombre.value = o.nombre; f.elements.fecha.value = o.fecha;
+    f.querySelectorAll('.fila-nota').forEach(li => { const v = o.n[li.dataset.alumno] || '', i = li.querySelector('.in-nota'), np = v === 'np'; li.querySelector('.np input').checked = np; i.disabled = np; i.value = np ? '' : v; });
+    f.insertAdjacentHTML('afterbegin', '<p class="recuperado" role="status"><span>Aquí están las notas que dejó <strong>sin guardar</strong>.</span><button type="button" data-action="borrador-no">Descartar</button></p>');
+  }
+  const quitarBorrador = (f) => { f.dataset.listo = '1'; localStorage.removeItem(borrK(f)); };
+  window.addEventListener('pagehide', guardarBorrador);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) guardarBorrador(); });
 
   /* ---------- Poner notas rápido ---------- */
   function contar() {
@@ -1182,7 +1226,18 @@
   /* Tecladito propio (tablet y celular): se toca un alumno, se toca la nota y pasa solo al siguiente.
      Así no sale el teclado grande del sistema. Con teclado físico se puede seguir escribiendo. */
   let tecOff = false;
-  function tecHay() { const p = localStorage.getItem('notaclara.teclado'); return !tecOff && p !== 'no' && (p === 'si' || matchMedia('(pointer: coarse)').matches); }
+  const tecTactil = () => { const p = localStorage.getItem('notaclara.teclado'); return p !== 'no' && (p === 'si' || matchMedia('(pointer: coarse)').matches); };
+  const tecHay = () => !tecOff && tecTactil();
+  let tecUltimo = ''; // alumno en el que se quedó al cerrarlo
+  // Siempre hay un botón para traerlo de vuelta, se haya cerrado con «Listo» o cambiado por el del sistema
+  function tecVolver() {
+    const a = document.activeElement; if (a && a.blur) a.blur();
+    tecOff = false; app.querySelectorAll('.in-nota').forEach(i => i.setAttribute('inputmode', 'none'));
+    const filas = Array.from(app.querySelectorAll('.fila-nota:not([hidden])'));
+    const vacia = (li) => !li.querySelector('.np input').checked && li.querySelector('.in-nota').value === '';
+    const li = filas.find(x => x.dataset.alumno === tecUltimo && vacia(x)) || filas.find(vacia) || filas.find(x => x.dataset.alumno === tecUltimo) || filas[0];
+    if (li) tecAbrir(li);
+  }
   function tecladoHtml() {
     return '<div class="teclado" role="group" aria-label="Teclado de notas" hidden><div class="tec-cab"><strong class="tec-quien" aria-live="polite"></strong>' +
       '<button type="button" class="tec-sis" data-action="tec-sistema">Teclado normal</button><button type="button" class="tec-listo" data-action="tec-cerrar">Listo</button></div><div class="tec-teclas">' +
@@ -1190,7 +1245,7 @@
       '<button type="button" class="tec-np" data-tec="np" aria-label="No presentó">NP</button><button type="button" class="tec-borrar" data-tec="borrar">Borrar</button></div></div>';
   }
   function tecAbrir(li) {
-    const t = app.querySelector('.teclado'); if (!t || !tecHay()) return;
+    const t = app.querySelector('.teclado'); if (!t || !tecHay()) return; tecUltimo = li.dataset.alumno;
     app.querySelectorAll('.fila-nota.tec-activa').forEach(x => { if (x !== li) x.classList.remove('tec-activa'); });
     li.classList.add('tec-activa'); t.hidden = false; document.documentElement.classList.add('con-teclado');
     const inp = li.querySelector('.in-nota'); const np = li.querySelector('.np input').checked;
@@ -1373,7 +1428,7 @@
       if (mal) { const b = f.querySelector('[data-buscar]'); if (b) { b.value = ''; filtrar(b); } error(f, 'Hay una nota fuera de rango. Use números del 0 al 20.'); mal.querySelector('.in-nota').focus(); return; }
       let act;
       if (f.dataset.act) { S.editarActividad(f.dataset.act, d); act = S.actividad(f.dataset.act); } else act = S.crearActividad(f.dataset.salon, d);
-      const n = S.guardarNotas(act.id, mapa);
+      const n = S.guardarNotas(act.id, mapa); quitarBorrador(f);
       toast(n ? 'Notas guardadas. ' + plural(n, 'familia avisada', 'familias avisadas') : 'Notas guardadas'); ir('/salon/' + act.salonId + '/notas');
     },
     'asistencia'(f) {
@@ -1402,7 +1457,10 @@
     'elegir-tema'(b) { const f = b.closest('form'); f.elements.nombre.value = b.textContent; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); error(f, ''); },
     'orden-informe'(b) { localStorage.setItem('notaclara.informe', b.dataset.v); render(); },
     'tec-cerrar'() { tecCerrar(); },
-    'tec-sistema'() { tecOff = true; tecCerrar(); app.querySelectorAll('.in-nota').forEach(i => i.setAttribute('inputmode', 'numeric')); toast('Ahora se usa el teclado del equipo'); },
+    'tec-sistema'() { tecOff = true; tecCerrar(); app.querySelectorAll('.in-nota').forEach(i => i.setAttribute('inputmode', 'numeric')); toast('Ahora se usa el teclado del equipo. Para volver, toque «0–20».'); },
+    'borrador-no'(b) { quitarBorrador(b.closest('form')); render(); },
+    'cambiar-curso'(b) { abrirCursos(b.dataset.id, b.dataset.sec); },
+    'tec-volver'() { tecVolver(); },
     'rubrica-pdf'(b) {
       const f = b.closest('form'); const sel = f.querySelector('input[name=tipo]:checked'); let tipo = sel ? sel.value : ''; if (tipo === '__otro') tipo = f.tipoOtro.value.trim();
       descargarRubrica(tipo, f.nombre.value.trim(), S.salon(f.dataset.salon), f.fecha.value);
