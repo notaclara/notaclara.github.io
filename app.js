@@ -245,7 +245,7 @@
       '<section class="bloque"><h2>Acceso del profesor</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(S.usuarioDe(p)) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(p.clave || 'El profesor la cambió') + '</dd></div></dl>' +
       '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeProfesor(p)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
       '<button class="btn btn-sec" data-action="copiar-prof" data-id="' + p.id + '">' + I.copy + ' Copiar</button></div>' +
-      '<button class="btn btn-link" data-action="clave-prof" data-id="' + p.id + '">Crear una contraseña nueva</button></section>' +
+      '<button class="btn btn-link" data-action="clave-prof" data-id="' + p.id + '">Reiniciar contraseña</button><p class="ayuda">Úselo si el profesor la olvidó. Se crea una contraseña nueva para enviarle y no se pierde nada.</p></section>' +
       (S.enNube ? '<section class="bloque"><h2>Tiempo de acceso</h2><p class="acceso-hasta' + (S.vencido(p) ? ' vencido' : '') + '">' + textoAcceso(p) + '</p>' +
         '<div class="fila-btns renovar">' + [[1, '+ 1 mes'], [3, '+ 3 meses'], [12, '+ 1 año']].map(m => '<button class="btn btn-sec" data-action="renovar" data-id="' + p.id + '" data-m="' + m[0] + '">' + m[1] + '</button>').join('') + '</div>' +
         '<button class="btn btn-link" data-action="renovar" data-id="' + p.id + '" data-m="0">Dejar sin límite</button>' +
@@ -677,6 +677,9 @@
       '<p class="ayuda">A cada alumno se le crea un usuario y una contraseña para su familia.</p>' +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar alumnos</button></form></main>';
   }
+  // En la vista de prueba los accesos no se muestran: esas cuentas no existen y no abren nada
+  const TAPADO = '**************', accesoDe = (a) => enPrueba() ? { usuario: TAPADO, clave: TAPADO } : a;
+  const notaAcceso = () => enPrueba() ? '<p class="prueba-nota no-print">' + CANDADO + '<span><strong>Versión de prueba.</strong> Estos accesos no funcionan. Con su cuenta, cada familia recibe su usuario y contraseña.</span></p>' : '';
   function mensajeAcceso(a) {
     const url = location.origin + location.pathname;
     return 'Buen día. Soy ' + S.profesor().nombre + '. Desde ahora puede ver las notas y la asistencia de ' + nombreCorto(a.nombre) +
@@ -691,19 +694,19 @@
       estadisticas(a) +
       '<section class="bloque"><h2>Notas</h2>' + notasPorCategoria(a) + '</section>' +
       '<section class="bloque"><h2>Acceso de la familia</h2>' +
-        '<dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(a.usuario) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(a.clave) + '</dd></div></dl>' +
-        '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeAcceso(a)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
+        notaAcceso() + '<dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(accesoDe(a).usuario) + '</dd></div><div><dt>Contraseña</dt><dd>' + esc(accesoDe(a).clave) + '</dd></div></dl>' +
+        (enPrueba() ? '</section>' : '<div class="fila-btns"><a class="btn btn-pri" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(mensajeAcceso(a)) + '">' + I.send + ' Enviar por WhatsApp</a>' +
         '<button class="btn btn-sec" data-action="copiar-acceso" data-id="' + a.id + '">' + I.copy + ' Copiar</button></div>' +
-        '<button class="btn btn-link" data-action="nueva-clave" data-id="' + a.id + '">Cambiar la contraseña</button></section>' +
+        '<button class="btn btn-link" data-action="nueva-clave" data-id="' + a.id + '">Cambiar la contraseña</button></section>') +
       '<button class="btn btn-peligro" data-action="borrar-alumno" data-id="' + a.id + '">Retirar alumno del salón</button></main>';
   }
   function vAccesos(salon) {
     const als = S.alumnos(salon.id); const url = location.origin + location.pathname;
-    return barra('Accesos para las familias', '/salon/' + salon.id + '/alumnos') + '<main class="accesos">' +
+    return barra('Accesos para las familias', '/salon/' + salon.id + '/alumnos') + '<main class="accesos">' + notaAcceso() +
       '<p class="ayuda no-print">Imprima esta hoja, recorte y entregue un papel a cada familia.</p>' +
       '<button class="btn btn-pri no-print" data-action="imprimir">' + I.print + ' Imprimir</button>' +
       '<div class="tiras">' + als.map(a => '<div class="tira"><strong>' + esc(a.nombre) + '</strong><span>' + esc(salon.nombre) + ' · NotaClara</span>' +
-        '<span>Entre a: ' + esc(url) + '</span><span>Usuario: <b>' + esc(a.usuario) + '</b></span><span>Contraseña: <b>' + esc(a.clave) + '</b></span></div>').join('') + '</div></main>';
+        '<span>Entre a: ' + esc(url) + '</span><span>Usuario: <b>' + esc(accesoDe(a).usuario) + '</b></span><span>Contraseña: <b>' + esc(accesoDe(a).clave) + '</b></span></div>').join('') + '</div></main>';
   }
   // Promedio de un alumno en una lista de actividades ("No presentó" cuenta 0)
   function promDe(acts, alumnoId) {
@@ -1029,7 +1032,7 @@
       '<section class="bloque"><h2>Notas</h2>' + (notas.length ? porMes : '<p class="ayuda">Todavía no hay notas.</p>') + '</section></main>';
   }
   function vCuenta(a) {
-    return barra('Mi cuenta', '/hijo/' + a.id) + '<main><section class="bloque"><h2>' + esc(a.nombre) + '</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(a.usuario) + '</dd></div></dl></section>' +
+    return barra('Mi cuenta', '/hijo/' + a.id) + '<main><section class="bloque"><h2>' + esc(a.nombre) + '</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(accesoDe(a).usuario) + '</dd></div></dl></section>' +
       temas() + formClave('data-alumno="' + a.id + '"') +
       '<a class="btn btn-sec" href="#/hijo-agregar">' + I.plus + ' Tengo otro hijo en NotaClara</a>' +
       '<button class="btn btn-sec" data-action="salir">' + I.out + ' Cerrar sesión</button></main>';
@@ -1392,7 +1395,6 @@
   };
   const ACCIONES = {
     'demo-profesor'() { ir('/simular/profesor'); },
-    'demo-familia'() { S.entrarFamilia('perez.luis.demo', 'demo123'); ir('/'); },
     'salir'() { if (salirSeguro()) { S.salir(); ir('/'); } },
     'copia-guardar'() { Hoja.descargar(new Blob([S.exportar()], { type: 'application/json' }), 'NotaClara copia ' + S.hoyReal() + '.json'); toast('Copia guardada. Consérvela en un lugar seguro.'); },
     'rellenar'() { rellenar(); },
@@ -1449,7 +1451,13 @@
     'tema'(b) { localStorage.setItem('notaclara.tema', b.dataset.v); document.documentElement.dataset.tema = b.dataset.v; render(); },
     'cerrar-noti'(b) { b.closest('.noti').classList.add('fuera'); },
     'copiar-prof'(b) { (navigator.clipboard ? navigator.clipboard.writeText(mensajeProfesor(S.profesor(b.dataset.id))) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('No se pudo copiar. Use el botón de WhatsApp.')); },
-    'clave-prof'(b) { if (confirm('La contraseña actual del profesor dejará de funcionar. ¿Crear una nueva?')) { ocupar(b, S.claveProfesor(b.dataset.id)).then(r => { toast(r && r.error ? r.error : r && r.correo ? 'El profesor ya había cambiado su contraseña. Le enviamos un correo para que cree otra.' : r && r.cambiada ? 'El profesor ya cambió su contraseña y su usuario no es un correo: no se puede crear otra desde aquí.' : 'Contraseña nueva creada'); render(); }); } },
+    'clave-prof'(b) {
+      if (!confirm('La contraseña actual del profesor dejará de funcionar. Sus cursos, notas y accesos de familias se conservan. ¿Reiniciarla?')) return;
+      ocupar(b, S.claveProfesor(b.dataset.id)).then(r => {
+        toast(r && r.error ? r.error : r && r.correo ? 'El profesor ya había cambiado su contraseña. Le enviamos un correo para que cree otra.' : 'Contraseña reiniciada. Envíele la nueva al profesor.');
+        if (r && r.id) ir(RA + '/prof/' + r.id); else render();
+      });
+    },
     'activar-prof'(b) { const si = b.dataset.v === '1'; if (si || confirm('El profesor no podrá entrar hasta que reactive la cuenta. ¿Suspender?')) { ocupar(b, S.activarProfesor(b.dataset.id, si)).then(r => { toast(r && r.error ? r.error : si ? 'Cuenta reactivada' : 'Cuenta suspendida'); render(); }); } },
     'excel'(b) {
       if (b.dataset.modo) localStorage.setItem('notaclara.excel', b.dataset.modo);
@@ -1596,7 +1604,7 @@
     if (r && r.then) ocupar(b, r).catch(() => error(f, 'No se pudo completar. Inténtelo otra vez.'));
   });
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-action]'); if (b && ['invitar', 'borrar-alumno', 'nueva-clave'].includes(b.dataset.action) && enPrueba()) return toast(PRUEBA_NO);
+    const b = e.target.closest('[data-action]'); if (b && ['invitar', 'borrar-alumno', 'nueva-clave', 'copiar-acceso'].includes(b.dataset.action) && enPrueba()) return toast(PRUEBA_NO);
     if (b && ACCIONES[b.dataset.action]) ACCIONES[b.dataset.action](b);
     const k = e.target.closest('[data-tec]'); if (k) return tecPulsar(k.dataset.tec);
     const li = e.target.closest('.fila-nota'); if (li && !e.target.closest('.np')) tecAbrir(li);

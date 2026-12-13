@@ -124,6 +124,8 @@
   const isoDe = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const SIM_CORREO = 'simulacion@demo.pe'; const SIM_FAMILIA = 'perez.luis.sim'; // cuentas de prueba que abren la simulación
   const esSim = (id) => String(id).indexOf('sim-salon') === 0;
+  // Las cuentas de ejemplo no sirven para iniciar sesión: a la prueba solo se entra por su botón
+  const deEjemplo = (x) => /^(demo|sim)/.test(x.id);
   function quitarSimulacion() {
     const ids = new Set(db.alumnos.filter(a => esSim(a.salonId)).map(a => a.id));
     db.actividades.filter(a => esSim(a.salonId)).forEach(a => { delete db.notas[a.id]; });
@@ -317,9 +319,15 @@
     if (antes !== foto() && S.alCambiar) S.alCambiar();
   }
 
+  // Si el administrador reinició el acceso, el mismo usuario apunta a una cuenta nueva (accesos/{usuario})
+  async function correoVigente(email) {
+    if (email.slice(-DOMP.length) !== DOMP) return email;
+    try { const a = await N.leer('', 'accesos/' + encodeURIComponent(email.slice(0, -DOMP.length))); return (a && a.correo) || email; }
+    catch (e) { if (e && e.red) throw e; return email; }
+  }
   async function entrarProfesorNube(email, clave) {
     try {
-      const r = await N.entrar(email, clave);
+      const r = await N.entrar(await correoVigente(email), clave);
       const p = await N.leer(r.t, 'profesores/' + r.uid);
       if (!p) return { error: 'Esa cuenta no es de profesor. Si es papá o mamá, entre por «Soy papá o mamá».' };
       if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con NotaClara.' };
@@ -381,7 +389,8 @@
   async function cargarProfesores() {
     const ses = db.sesion; const l = await N.listar(await N.ficha(ses.nube.rt), 'profesores');
     if (db.sesion !== ses) return;
-    db.profesores = l.map(d => { let j = {}; try { j = JSON.parse(d.json || '{}'); } catch (e) { /* sin datos */ } return { id: d._id, nombre: d.nombre, email: d.email, clave: d.clave || '', activo: d.activo !== false, vence: d.vence || 0, cuenta: { salones: j.salones || 0, alumnos: j.alumnos || 0 }, uso: j.uso || null }; });
+    // Un reinicio a medias deja la ficha nueva y la vieja: se muestra la vieja hasta que termine
+    db.profesores = l.filter(d => !d.previo || !l.some(x => x._id === d.previo)).map(d => { let j = {}; try { j = JSON.parse(d.json || '{}'); } catch (e) { /* sin datos */ } return { id: d._id, nombre: d.nombre, email: d.email, clave: d.clave || '', activo: d.activo !== false, vence: d.vence || 0, cuenta: { salones: j.salones || 0, alumnos: j.alumnos || 0 }, uso: j.uso || null }; });
     guardarLocal();
   }
   async function entrarAdminNube(email, clave) {
@@ -401,6 +410,25 @@
   const MSJ_VENCIDO = (p) => 'Su acceso a NotaClara venció el ' + diaCorto(p.vence) + '. Comuníquese con NotaClara para renovarlo.';
   const claveLarga = () => crearClave() + crearClave().slice(0, 2);
   const fichaSesion = () => N.ficha(db.sesion.nube.rt);
+  // El profesor olvidó la contraseña que él mismo puso. Firebase no deja cambiarla sin la anterior, así que se crea
+  // una cuenta nueva y se le pasa todo. Si se corta a la mitad, al repetirlo continúa donde quedó.
+  async function reiniciarAcceso(p) {
+    const t = await fichaSesion(), viejo = p.id, usuario = S.usuarioDe(p);
+    const ficha = await N.leer(t, 'profesores/' + viejo); if (!ficha) throw {};
+    let nuevo = (await N.buscar(t, 'profesores', 'previo', viejo))[0];
+    if (!nuevo) {
+      const clave = claveLarga(), email = usuario + '--' + Date.now().toString(36) + DOMP; const c = await N.crear(email, clave);
+      nuevo = Object.assign({}, ficha, { _id: c.uid, email, clave, previo: viejo });
+      const datos = Object.assign({}, nuevo); delete datos._id; await N.escribir(t, 'profesores/' + c.uid, datos);
+    }
+    const id = nuevo._id;
+    const l = await Promise.all(['salones', 'familias'].map(c => N.buscar(t, c, 'profesorId', viejo).then(x => x.map(d => [c + '/' + d._id, { profesorId: id, json: (d.json || '{}').split(viejo).join(id) }]))));
+    const docs = l[0].concat(l[1]);
+    for (let i = 0; i < docs.length; i += 6) await Promise.all(docs.slice(i, i + 6).map(d => N.escribir(t, d[0], d[1])));
+    await N.escribir(t, 'accesos/' + encodeURIComponent(usuario), { correo: nuevo.email });
+    await N.borrar(t, 'profesores/' + viejo);
+    p.id = id; p.email = nuevo.email; p.clave = nuevo.clave; guardarLocal(); return { ok: true, id };
+  }
   const intento = async (f) => { try { return (await f()) || { ok: true }; } catch (e) { return { error: N.mensaje(e, 'La contraseña actual no es correcta.') }; } };
 
   const S = {
@@ -445,7 +473,7 @@
     get pendiente() { return !!db.pend; },
     get estadoNube() { return estadoNube; },
     claveNueva() { return crearClave(); },
-    usuarioDe(p) { return p.email.slice(-DOMP.length) === DOMP ? p.email.slice(0, -DOMP.length) : p.email; },
+    usuarioDe(p) { return p.email.slice(-DOMP.length) === DOMP ? p.email.slice(0, -DOMP.length).replace(/--[a-z0-9]+$/, '') : p.email; },
     // Resumen para el administrador: cuentas y gasto aproximado de hoy frente al límite gratis de Firebase
     usoHoy() {
       const d = S.hoyReal(); const r = { profesores: db.profesores.length, salones: 0, alumnos: 0, guardados: 0, lecturas: 0, limiteGuardados: 20000, limiteLecturas: 50000 };
@@ -471,7 +499,7 @@
     profesores() { return db.profesores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); },
     crearProfesor(nombre, email, claveDada, meses) {
       email = email.trim().toLowerCase(); if (email.indexOf('@') < 0) email += DOMP;
-      if (db.profesores.some(p => p.email === email)) return { error: 'Ya existe una cuenta con ese correo.' };
+      if (db.profesores.some(p => p.email === email || S.usuarioDe(p) + DOMP === email)) return { error: 'Ya existe una cuenta con ese correo.' };
       if (adminNube()) return intento(async () => {
         const clave = claveDada || claveLarga(); const t = await fichaSesion(); const r = await N.crear(email, clave);
         const vence = meses ? sumarMeses(Date.now(), meses) : 0;
@@ -485,13 +513,13 @@
     claveProfesor(id) {
       const p = S.profesor(id);
       if (adminNube()) return (async () => {
-        // Solo se puede cambiar si el profesor sigue con la contraseña que le dimos; si no, se le envía un correo
+        // Si sigue con la contraseña que le dimos, se cambia y ya. Si puso otra: correo, o acceso nuevo si entra con usuario
         try {
           const nueva = claveLarga(); const r = await N.entrar(p.email, p.clave || '-'); await N.cambiarClave(r.t, nueva);
           await N.escribir(await fichaSesion(), 'profesores/' + id, { clave: nueva }); p.clave = nueva; guardarLocal(); return { ok: true };
         } catch (e) {
           if (e && e.red) return { error: N.mensaje(e) };
-          if (p.email.slice(-DOMP.length) === DOMP) return { cambiada: true };
+          if (p.email.slice(-DOMP.length) === DOMP) return intento(() => reiniciarAcceso(p));
           try { await N.correoParaClave(p.email); return { correo: true }; } catch (e2) { return { error: N.mensaje(e2) }; }
         }
       })();
@@ -513,6 +541,7 @@
         const t = await fichaSesion();
         const docs = [].concat((await N.buscar(t, 'salones', 'profesorId', id)).map(d => 'salones/' + d._id), (await N.buscar(t, 'familias', 'profesorId', id)).map(d => 'familias/' + d._id));
         for (let i = 0; i < docs.length; i += 6) await Promise.all(docs.slice(i, i + 6).map(r => N.borrar(t, r)));
+        const p = S.profesor(id); if (p && /--[a-z0-9]+@/.test(p.email)) await N.borrar(t, 'accesos/' + encodeURIComponent(S.usuarioDe(p)));
         await N.borrar(t, 'profesores/' + id);
         db.profesores = db.profesores.filter(p => p.id !== id); guardarLocal();
       });
@@ -541,21 +570,19 @@
     },
     entrarProfesor(email, clave) {
       email = email.trim().toLowerCase(); if (email.indexOf('@') < 0) email += DOMP;
-      if (email.trim().toLowerCase() === SIM_CORREO && !db.hoySim) simular();
-      const p = db.profesores.find(x => x.email === email.trim().toLowerCase() && x.clave === clave);
+      const p = db.profesores.find(x => !deEjemplo(x) && x.email === email.trim().toLowerCase() && x.clave === clave);
       if (!p) return entrarProfesorNube(email.trim().toLowerCase(), clave);
       if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con NotaClara.' };
       db.sesion = { rol: 'profesor', id: p.id }; guardar(); return { ok: true };
     },
     entrarFamilia(usuario, clave) {
-      if (usuario.trim().toLowerCase() === SIM_FAMILIA && !db.hoySim) simular();
-      const a = db.alumnos.find(x => x.usuario === usuario.trim().toLowerCase() && x.clave === clave.trim().toLowerCase());
+      const a = db.alumnos.find(x => !deEjemplo(x) && x.usuario === usuario.trim().toLowerCase() && x.clave === clave.trim().toLowerCase());
       if (!a) return entrarFamiliaNube(usuario.trim().toLowerCase(), clave.trim().toLowerCase(), false);
       db.sesion = { rol: 'familia', hijos: [a.id] }; guardar(); return { ok: true };
     },
     agregarHijo(usuario, clave) {
       if (db.sesion.nube) return entrarFamiliaNube(usuario.trim().toLowerCase(), clave.trim().toLowerCase(), true);
-      const a = db.alumnos.find(x => x.usuario === usuario.trim().toLowerCase() && x.clave === clave.trim().toLowerCase());
+      const a = db.alumnos.find(x => !deEjemplo(x) && x.usuario === usuario.trim().toLowerCase() && x.clave === clave.trim().toLowerCase());
       if (!a) return { error: 'Usuario o contraseña incorrectos.' };
       if (!db.sesion.hijos.includes(a.id)) db.sesion.hijos.push(a.id);
       guardar(); return { ok: true, id: a.id };
