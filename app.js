@@ -310,7 +310,7 @@
     return barra(salon.nombre, '/salones') + tabs(salon.id, 'alumnos') + '<main>' + periodos(salon) + gSalon(salon) + cuerpo +
       (als.length ? '<section class="bloque"><h2>Herramientas</h2><div class="herrams">' +
         herramienta(base + '/alumnos-nuevo', I.plus, 'Agregar alumnos', 'Desde Excel o escribiendo') +
-        herramienta(base + '/herramientas', I.dado, 'Herramientas adicionales', 'Ruleta, patitos, grupos, ruidómetro') +
+        herramienta(base + '/herramientas', I.dado, 'Herramientas adicionales', 'Ruleta, bingo, millonario y más') +
         herramienta(base + '/accesos', I.print, 'Accesos para las familias', 'Usuarios y contraseñas para repartir') + '</div></section>'
         : '<a class="btn btn-pri" href="#' + base + '/alumnos-nuevo">' + I.plus + ' Agregar alumnos</a>') + '</main>';
   }
@@ -424,21 +424,63 @@
   /* Sonidos del sorteo: se fabrican con el propio navegador (sin archivos), y se pueden apagar */
   const Sonido = (() => {
     let ctx = null; let activo = localStorage.getItem('notaclara.sonido') !== 'no';
+    let maestro = null, volumen = 1, oyente = null;
+    const general = () => { if (!maestro) { maestro = ctx.createGain(); maestro.gain.value = volumen; maestro.connect(ctx.destination); } return maestro; };
     const nota = (frec, ini, dur, tipo, vol) => {
       const o = ctx.createOscillator(); const g = ctx.createGain(); const t = ctx.currentTime + ini;
       o.type = tipo || 'triangle'; o.frequency.setValueAtTime(frec, t);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .22, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + .03); return o;
+      o.connect(g); g.connect(general()); o.start(t); o.stop(t + dur + .03); return o;
     };
     let vivos = []; // sonidos de la alarma que todavía no terminan, para poder cortarlos
     const listo = () => {
       if (!activo) return false; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-      try { if (!ctx) ctx = new AC(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) { return false; }
+      try { if (!ctx) ctx = new AC(); if (ctx.state !== 'running') ctx.resume(); } catch (e) { return false; } // Safari además lo deja «interrupted»
       return true;
+    };
+    const cortar = (f) => { try { if (f) f.stop(); } catch (e) { /* ya terminó */ } };
+    /* Bolitas de bingo: plástico hueco. Cada golpe es la suma de los tonos propios del cuerpo [frecuencia, fuerza, segundos que dura].
+       Hay varias grabadas de cada tipo, y cada choque usa una al azar con otro tono, para que ninguna suene igual. */
+    const CUERPOS = {
+      bola: [[1, 1, .011], [1.83, .55, .006], [2.71, .35, .0035], [.47, .45, .013]],
+      alambre: [[1, .8, .010], [1.83, .4, .005], [.47, .4, .012], [1.96, .10, .05], [2.87, .07, .04], [3.9, .05, .028]],
+      canal: [[1, .9, .012], [.47, .6, .016], [.62, .30, .06], [1.43, .18, .05], [2.3, .10, .035]]
+    };
+    let urna = null, proximo = 0;
+    const armarUrna = () => {
+      if (urna) return urna; const R = ctx.sampleRate, tomas = {};
+      Object.keys(CUERPOS).forEach(tipo => { tomas[tipo] = Array.from({ length: 6 }, () => {
+        const b = ctx.createBuffer(1, Math.ceil(.22 * R), R), x = b.getChannelData(0), f0 = 1650 + Math.random() * 500; let max = 0;
+        CUERPOS[tipo].forEach(m => { const w = 2 * Math.PI * f0 * m[0] * (.97 + Math.random() * .06) / R, d = m[2] * R; for (let i = 0; i < x.length; i++) x[i] += m[1] * Math.sin(w * i) * Math.exp(-i / d); });
+        for (let i = 0; i < R * .0012; i++) x[i] += (Math.random() * 2 - 1) * .5 * (1 - i / (R * .0012)); // el «tic» del contacto
+        for (let i = 0; i < x.length; i++) max = Math.max(max, Math.abs(x[i])); for (let i = 0; i < x.length; i++) x[i] *= .95 / max; return b;
+      }); });
+      const entra = ctx.createGain(), nivel = ctx.createDynamicsCompressor(), sale = ctx.createGain(), sala = ctx.createConvolver(), eco = ctx.createGain();
+      nivel.threshold.value = -20; nivel.knee.value = 12; nivel.ratio.value = 4; nivel.attack.value = .002; nivel.release.value = .06; sale.gain.value = 1.15; eco.gain.value = .22;
+      const ir = ctx.createBuffer(1, Math.ceil(.16 * R), R), y = ir.getChannelData(0); let ant = 0; for (let i = 0; i < y.length; i++) { ant = ant * .55 + (Math.random() * 2 - 1) * .45; y[i] = ant * Math.exp(-i / (.035 * R)); } sala.buffer = ir; // el salón, muy corto
+      entra.connect(nivel); entra.connect(sala); sala.connect(eco); eco.connect(nivel); nivel.connect(sale); sale.connect(general());
+      return (urna = { tomas, entra, sale, vivas: new Set() });
+    };
+    const bolita = (fuerza, tipo, en) => {
+      const u = armarUrna(); if (u.vivas.size > 48) return; const f = ctx.createBufferSource(), g = ctx.createGain(), l = u.tomas[tipo];
+      f.buffer = l[Math.floor(Math.random() * l.length)]; f.playbackRate.value = .88 + Math.random() * .26; g.gain.value = fuerza; f.connect(g); g.connect(u.entra); u.vivas.add(f); f.onended = () => { u.vivas.delete(f); g.disconnect(); }; f.start(ctx.currentTime + en);
     };
     return {
       get activo() { return activo; },
-      cambiar() { activo = !activo; localStorage.setItem('notaclara.sonido', activo ? 'si' : 'no'); if (activo && listo()) nota(880, 0, .12); return activo; },
+      contexto() { return listo() ? ctx : null; }, salidaGeneral: general, alCambiar(f) { oyente = f; },
+      volumen(v) { volumen = v; if (maestro) maestro.gain.setTargetAtTime(v, ctx.currentTime, .03); },
+      // Un choque de verdad dentro de la urna 3D: más velocidad, más fuerte
+      // Entre golpe y golpe se deja un respiro desigual: con más de 35 por segundo el oído ya no distingue bolitas, solo ruido.
+      choque(v, tipo) {
+        const t = performance.now(); if (t < proximo || !listo()) return; proximo = t + (Math.random() < .3 ? 12 : 24 + Math.random() * 34);
+        bolita(Math.min(1, .07 + Math.pow(v / 10, 1.4)), tipo, Math.random() * .012);
+      },
+      // Sin 3D: las bolitas caen en montoncitos, como cuando la urna da la vuelta
+      bombo(seg, cuantas) { if (!listo()) return; for (let t = 0; t < seg - .1; t += .16 + Math.random() * .1) for (let i = 0; i < Math.min(6, 1 + cuantas / 4); i++) bolita(.2 + Math.random() * .6, Math.random() < .6 ? 'bola' : 'alambre', t + Math.random() * .15); },
+      // La bolita cae en el canal, rebota cada vez más seguido y rueda hasta salir
+      canal() { if (!listo()) return; [[0, 1], [.12, .62], [.205, .4], [.265, .27], [.31, .19], [.345, .14]].forEach(x => bolita(x[1], 'canal', x[0])); for (let t = .38; t < .62; t += .028 + Math.random() * .012) bolita(.07 + Math.random() * .05, 'canal', t); },
+      callarBingo() { if (urna) urna.vivas.forEach(cortar); },
+      cambiar() { activo = !activo; if (oyente) oyente(activo); localStorage.setItem('notaclara.sonido', activo ? 'si' : 'no'); if (activo && listo()) nota(880, 0, .12); return activo; },
       preparar() { listo(); }, // se llama dentro del toque para que el iPhone permita sonar después
       tic() { if (listo()) nota(1250, 0, .045, 'square', .07); },
       chapoteo() { if (listo()) nota(420 + Math.random() * 260, 0, .09, 'sine', .1); },
@@ -506,7 +548,9 @@
       t('/sorteo/grupos', '👥', 'Formar grupos', 'Equipos al azar', 4) +
       t('/ruido', '🔊', 'Ruidómetro', 'Semáforo de ruido', 5) +
       t('/temporizador', '⏱️', 'Temporizador', 'Cuenta regresiva con alarma', 6) +
-      t('/dado', '🎲', 'Dado', 'Uno o dos dados', 7) + '</div></section></main>';
+      t('/dado', '🎲', 'Dado', 'Uno o dos dados', 7) +
+      t('/bingo', '🎱', 'Bingo', 'Por temas o con sus palabras', 8) +
+      t('/millon', '💰', '¿Quieres ser millonario?', 'Preguntas para un alumno o por grupos', 9) + '</div></section></main>';
   }
   function vSorteo(salon, modo) {
     if (!MODOS[modo]) return vHerramientas(salon);
@@ -1000,7 +1044,7 @@
   /* ---------- Rutas ---------- */
   function render() {
     document.documentElement.classList.remove('con-completa');
-    pararDictado(); pararRuido(false); pausarTempo(); pararAlarma(); document.documentElement.classList.remove('con-teclado', 'con-podio');
+    pararDictado(); pararRuido(false); pausarTempo(); pararAlarma(); Bingo.parar(); Millon.parar(); document.documentElement.classList.remove('con-teclado', 'con-podio');
     const r = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
     if (r[0] === 'simular') { r[1] === 'salir' ? S.salirSimulacion() : S.simulando && r[1] ? S.simularRol(r[1]) : S.simular(r[1]); return ir(r[1] === 'salir' || r[1] === 'familia' ? '/' : '/salones'); }
     let cinta = document.getElementById('cinta-sim');
@@ -1017,7 +1061,7 @@
       if (salon && salon.profesorId === ses.id) {
         html = r[2] === 'notas' ? vNotas(salon) : r[2] === 'asistencia' ? vAsistencia(salon, r[3])
           : r[2] === 'alumnos-nuevo' ? vAlumnosNuevo(salon) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
-          : r[2] === 'temas' ? vTemas(salon) : r[2] === 'semanas' ? vSemanas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : vAlumnos(salon);
+          : r[2] === 'temas' ? vTemas(salon) : r[2] === 'semanas' ? vSemanas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : r[2] === 'bingo' ? Bingo.vista(salon, r[3], r[4]) : r[2] === 'millon' ? Millon.vista(salon, r[3]) : vAlumnos(salon);
       } else if (r[0] === 'salon-nuevo') html = vSalonNuevo();
       else if (r[0] === 'ajustes') html = r[1] === 'rubrica' && r[2] ? vRubricaEditar(decodeURIComponent(r[2])) : vAjustes();
       else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
@@ -1034,7 +1078,7 @@
       }
     }
     const pintar = () => { app.innerHTML = html; window.scrollTo(0, 0); animar(); contar(); if (despues) despues(); };
-    if (document.startViewTransition && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { const vt = document.startViewTransition(pintar); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } else pintar();
+    if (app.firstChild && document.startViewTransition && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { let ya = false; const una = () => { if (!ya) { ya = true; pintar(); } }, vt = document.startViewTransition(una); setTimeout(() => { if (!ya) { una(); vt.skipTransition(); } }, 400); /* si el navegador demora la transición, la pantalla cambia igual */ [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } else pintar();
   }
   function animar() {
     const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1502,6 +1546,13 @@
     'borrar-alumno'(b) { const a = S.alumno(b.dataset.id); if (confirm('Se borrarán las notas y la asistencia de ' + a.nombre + '. ¿Retirar del salón?')) { S.borrarAlumno(a.id); ir('/salon/' + a.salonId + '/alumnos'); } },
     'borrar-actividad'(b) { const a = S.actividad(b.dataset.id); if (confirm('Se borrarán todas las notas de «' + a.nombre + '». ¿Eliminar?')) { S.borrarActividad(a.id); ir('/salon/' + a.salonId + '/notas'); } }
   };
+
+  /* ---------- Bingo (vive en bingo.js) ---------- */
+  const Bingo = window.Bingo({ S, I, app, esc, barra, campo, toast, ir, error, plural, confeti, Sonido, botonSonido, botonCompleta, PDF_AN });
+  Object.assign(ACCIONES, Bingo.acciones); Object.assign(FORMS, Bingo.formularios);
+  /* ---------- ¿Quieres ser millonario? (vive en millon.js) ---------- */
+  const Millon = window.Millon({ S, I, app, esc, barra, toast, ir, plural, confeti, Sonido, botonSonido, botonCompleta, leer: Bingo.leer, callarVoz: Bingo.callar });
+  Object.assign(ACCIONES, Millon.acciones);
 
   document.addEventListener('submit', e => {
     const f = e.target.closest('form[data-form]'); if (!f) return;
