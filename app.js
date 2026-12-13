@@ -175,7 +175,7 @@
             '<p class="error" role="alert" hidden></p>' +
             '<button class="btn btn-pri" type="submit">Entrar</button></form>' +
           '<p class="ayuda centro">¿Es profesor y aún no tiene cuenta? Solicítela a NotaClara.</p>' +
-          '<button class="btn btn-link" data-action="demo-profesor">Ver una demostración con aulas de ejemplo</button>') +
+          '<button class="btn btn-link" data-action="demo-profesor">Ver una prueba con aulas de ejemplo (10 minutos)</button>') +
       '</main>';
   }
   function temas() {
@@ -341,8 +341,8 @@
   const textoQuienes = (salonId) => 'Quitar o agregar participantes · ' + dentro(salonId).length + ' de ' + gente(salonId).length;
   function participantes(salonId) {
     const cortos = cortosDe(salonId);
-    return '<details class="quienes"><summary>' + textoQuienes(salonId) + '</summary><p class="ayuda">Toque un nombre para quitarlo del sorteo o volver a ponerlo. También puede sumar un nombre que no esté en la lista.</p>' +
-      '<div class="quienes-mas"><input type="text" data-invitado maxlength="40" placeholder="Otro nombre…" aria-label="Agregar otro nombre" autocomplete="off"><button type="button" class="btn btn-sec" data-action="invitar" data-id="' + salonId + '">Agregar</button></div><div class="quienes-lista">' +
+    return '<details class="quienes"><summary>' + textoQuienes(salonId) + '</summary><p class="ayuda">Toque un nombre para quitarlo del sorteo o volver a ponerlo. ' + 'También puede sumar un nombre que no esté en la lista' + (enPrueba() ? ' (disponible con su cuenta).' : '.') + '</p>' +
+      '<div class="quienes-mas"><input type="text" data-invitado' + (enPrueba() ? ' disabled' : '') + ' maxlength="40" placeholder="Otro nombre…" aria-label="Agregar otro nombre" autocomplete="off"><button type="button" class="btn btn-sec" data-action="invitar"' + (enPrueba() ? ' disabled' : '') + ' data-id="' + salonId + '">' + (enPrueba() ? CANDADO : '') + 'Agregar</button></div>' + '<div class="quienes-lista">' +
       gente(salonId).map(a => '<button type="button" data-action="participa" data-id="' + salonId + '" data-al="' + a.id + '" aria-pressed="' + !(fuera[salonId] && fuera[salonId].has(a.id)) + '">' + esc(cortos[a.id]) + '</button>').join('') + '</div></details>';
   }
   // Nombre corto de cada alumno del salón sin repetidos: si dos quedan igual ("Luciana G."), se agrega la
@@ -1041,18 +1041,51 @@
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Agregar</button></form></main>';
   }
 
+  /* ---------- Vista de prueba: dura 10 minutos y no deja poner nombres propios ---------- */
+  const PRUEBA_SEG = 600, PRUEBA_CADA = 24 * 3600, PRUEBA_K = 'notaclara.prueba'; // segundos de prueba y cada cuánto se puede repetir en el mismo aparato
+  // En la computadora de desarrollo no hay límite, para poder probar; con ?limite en la dirección sí se aplica.
+  const PRUEBA_LIMITE = !/^(localhost|127\.|192\.168\.|\[::1\])/.test(location.hostname) || /[?&]limite\b/.test(location.search);
+  const CANDADO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const enPrueba = () => { const x = S.sesion; return !!x && (S.simulando || /^demo-/.test(String(x.id || (x.hijos && x.hijos[0]) || ''))); };
+  function pruebaVa() { const i = Number(localStorage.getItem(PRUEBA_K)) || 0, d = (Date.now() - i) / 1000; return i && d >= 0 && d < PRUEBA_CADA ? d : -1; } // segundos desde que empezó; -1 si hoy no se ha usado
+  const pruebaVencida = () => PRUEBA_LIMITE && pruebaVa() >= PRUEBA_SEG;
+  const pruebaQueda = () => { const q = Math.max(0, Math.ceil(PRUEBA_SEG - Math.max(0, pruebaVa()))); return Math.floor(q / 60) + ':' + String(q % 60).padStart(2, '0'); };
+  let pruebaReloj = 0, pruebaAviso = false;
+  function pruebaTerminar() {
+    clearInterval(pruebaReloj); pruebaReloj = 0; if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    if (S.simulando) S.salirSimulacion(); else if (enPrueba()) S.salir(); if (location.hash === '#/prueba-fin') render(); else ir('/prueba-fin');
+  }
+  function pruebaTic() {
+    if (!enPrueba()) { clearInterval(pruebaReloj); pruebaReloj = 0; return; } if (pruebaVencida()) return pruebaTerminar();
+    const q = PRUEBA_SEG - pruebaVa(), z = app.querySelector('.completa'); if (q <= 60 && !pruebaAviso) { pruebaAviso = true; toast('La prueba termina en 1 minuto'); }
+    if (z && !z.querySelector('.prueba-mini')) z.insertAdjacentHTML('beforeend', '<span class="prueba-mini">Prueba <b class="prueba-t"></b></span>'); // en pantalla completa la cinta no se ve
+    document.querySelectorAll('.prueba-t').forEach(e => { e.textContent = pruebaQueda(); e.classList.toggle('poco', q <= 60); });
+  }
+  function pruebaEmpezar() { if (!PRUEBA_LIMITE || pruebaReloj) return; if (pruebaVa() < 0) { localStorage.setItem(PRUEBA_K, Date.now()); pruebaAviso = false; } pruebaReloj = setInterval(pruebaTic, 500); }
+  const PRUEBA_NO = 'En la vista de prueba solo se usan los alumnos de ejemplo';
+  const portada = '<div class="portada"><img src="icon.svg" alt="" width="72" height="72"><strong>NotaClara</strong><span>Notas y asistencia al día</span></div>';
+  function vPruebaFin() {
+    const h = Math.max(1, Math.ceil((PRUEBA_CADA - Math.max(0, pruebaVa())) / 3600));
+    return portada + '<main class="entrada"><section class="panel prueba-fin"><h1 tabindex="-1" class="prueba-h">Terminó la vista de prueba</h1><p>Para usar NotaClara con sus propios alumnos, solicite su cuenta a NotaClara.</p><a class="btn btn-pri" href="#/entrar/profesor">Ya tengo cuenta</a>' +
+      (pruebaVa() < 0 ? '' : '<p class="ayuda centro">Podrá abrir la prueba otra vez en ' + plural(h, 'hora', 'horas') + '.</p>') + '</section></main>';
+  }
+  // La pantalla se ve completa pero apagada: así se sabe que con una cuenta sí se puede
+  const vBloqueada = (html) => html.replace(/<(input|textarea|select)\b/g, '<$1 disabled').replace(/<button([^>]*type="submit")/g, '<button disabled$1').replace(/<main([^>]*)>/, '<main$1><p class="prueba-nota">' + CANDADO + '<span><strong>Disponible con su cuenta.</strong> En la prueba solo se usan los alumnos de ejemplo.</span></p>');
+
   /* ---------- Rutas ---------- */
   function render() {
     document.documentElement.classList.remove('con-completa');
     pararDictado(); pararRuido(false); pausarTempo(); pararAlarma(); Bingo.parar(); Millon.parar(); document.documentElement.classList.remove('con-teclado', 'con-podio');
     const r = (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
+    if (r[0] === 'simular' && r[1] !== 'salir' && pruebaVencida()) return pruebaTerminar();
     if (r[0] === 'simular') { r[1] === 'salir' ? S.salirSimulacion() : S.simulando && r[1] ? S.simularRol(r[1]) : S.simular(r[1]); return ir(r[1] === 'salir' || r[1] === 'familia' ? '/' : '/salones'); }
-    let cinta = document.getElementById('cinta-sim');
-    if (S.simulando && !cinta) { cinta = document.createElement('div'); cinta.id = 'cinta-sim'; cinta.className = 'cinta-sim'; document.body.appendChild(cinta); }
-    if (cinta) { cinta.hidden = !S.simulando; cinta.innerHTML = S.simulando ? '<details><summary>Demo</summary><div class="cinta-cont"><span>Demostración: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a></div></details>' : ''; }
+    if (enPrueba()) { if (pruebaVencida()) return pruebaTerminar(); pruebaEmpezar(); }
+    let cinta = document.getElementById('cinta-sim'); const conCinta = S.simulando || enPrueba();
+    if (conCinta && !cinta) { cinta = document.createElement('div'); cinta.id = 'cinta-sim'; cinta.className = 'cinta-sim'; document.body.appendChild(cinta); }
+    if (cinta) { cinta.hidden = !conCinta; cinta.innerHTML = conCinta ? '<details><summary>' + (PRUEBA_LIMITE ? 'Prueba <b class="prueba-t" role="timer">' + pruebaQueda() + '</b>' : 'Prueba') + '</summary><div class="cinta-cont"><span>Demostración: hoy es ' + fechaLarga(S.hoy()) + '</span><a href="#/simular/profesor">Profesor</a><a href="#/simular/familia">Familia</a><a href="#/simular/salir">Salir</a></div></details>' : ''; }
     const ses = S.sesion; let html, despues; document.documentElement.dataset.rol = ses ? ses.rol : '';
     if (!ses) {
-      html = r[0] === RA.slice(1) ? vAdminEntrada() : vEntrada(r[1]);
+      html = r[0] === 'prueba-fin' ? vPruebaFin() : r[0] === RA.slice(1) ? vAdminEntrada() : vEntrada(r[1]);
     } else if (ses.rol === 'admin') {
       html = r[1] === 'nuevo' ? vAdminNuevo() : r[1] === 'prof' && r[2] && S.profesor(r[2]) ? vAdminProf(S.profesor(r[2])) : vAdmin();
     } else if (ses.rol === 'profesor') {
@@ -1060,9 +1093,9 @@
       const act = r[0] === 'actividad' ? S.actividad(r[1]) : null;
       if (salon && salon.profesorId === ses.id) {
         html = r[2] === 'notas' ? vNotas(salon) : r[2] === 'asistencia' ? vAsistencia(salon, r[3])
-          : r[2] === 'alumnos-nuevo' ? vAlumnosNuevo(salon) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
+          : r[2] === 'alumnos-nuevo' ? (enPrueba() ? vBloqueada(vAlumnosNuevo(salon)) : vAlumnosNuevo(salon)) : r[2] === 'actividad-nueva' ? vActividad(salon, null)
           : r[2] === 'temas' ? vTemas(salon) : r[2] === 'semanas' ? vSemanas(salon) : r[2] === 'accesos' ? vAccesos(salon) : r[2] === 'registro' ? vRegistro(salon) : r[2] === 'avisos' ? vAvisos(salon) : r[2] === 'herramientas' ? vHerramientas(salon) : r[2] === 'sorteo' ? vSorteo(salon, r[3]) : r[2] === 'ruido' ? vRuido(salon) : r[2] === 'dado' ? vDado(salon) : r[2] === 'temporizador' ? vTempo(salon) : r[2] === 'bingo' ? Bingo.vista(salon, r[3], r[4]) : r[2] === 'millon' ? Millon.vista(salon, r[3]) : vAlumnos(salon);
-      } else if (r[0] === 'salon-nuevo') html = vSalonNuevo();
+      } else if (r[0] === 'salon-nuevo') html = enPrueba() ? vBloqueada(vSalonNuevo()) : vSalonNuevo();
       else if (r[0] === 'ajustes') html = r[1] === 'rubrica' && r[2] ? vRubricaEditar(decodeURIComponent(r[2])) : vAjustes();
       else if (r[0] === 'alumno' && S.alumno(r[1]) && S.salon(S.alumno(r[1]).salonId).profesorId === ses.id) html = r[2] === 'informe' ? vInforme(S.alumno(r[1])) : vAlumno(S.alumno(r[1]));
       else if (act && S.salon(act.salonId).profesorId === ses.id) html = vActividad(S.salon(act.salonId), act);
@@ -1548,7 +1581,7 @@
   };
 
   /* ---------- Bingo (vive en bingo.js) ---------- */
-  const Bingo = window.Bingo({ S, I, app, esc, barra, campo, toast, ir, error, plural, confeti, Sonido, botonSonido, botonCompleta, PDF_AN });
+  const Bingo = window.Bingo({ enPrueba, S, I, app, esc, barra, campo, toast, ir, error, plural, confeti, Sonido, botonSonido, botonCompleta, PDF_AN });
   Object.assign(ACCIONES, Bingo.acciones); Object.assign(FORMS, Bingo.formularios);
   /* ---------- ¿Quieres ser millonario? (vive en millon.js) ---------- */
   const Millon = window.Millon({ S, I, app, esc, barra, toast, ir, plural, confeti, Sonido, botonSonido, botonCompleta, leer: Bingo.leer, callarVoz: Bingo.callar });
@@ -1557,11 +1590,13 @@
   document.addEventListener('submit', e => {
     const f = e.target.closest('form[data-form]'); if (!f) return;
     e.preventDefault(); error(f, ''); const b = f.querySelector('[type=submit]'); if (b && b.disabled) return;
+    if (['salon-nuevo', 'alumnos-nuevo'].includes(f.dataset.form) && enPrueba()) return error(f, PRUEBA_NO + '.');
     const r = FORMS[f.dataset.form](f, datos(f));
     if (r && r.then) ocupar(b, r).catch(() => error(f, 'No se pudo completar. Inténtelo otra vez.'));
   });
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-action]'); if (b && ACCIONES[b.dataset.action]) ACCIONES[b.dataset.action](b);
+    const b = e.target.closest('[data-action]'); if (b && ['invitar', 'borrar-alumno', 'nueva-clave'].includes(b.dataset.action) && enPrueba()) return toast(PRUEBA_NO);
+    if (b && ACCIONES[b.dataset.action]) ACCIONES[b.dataset.action](b);
     const k = e.target.closest('[data-tec]'); if (k) return tecPulsar(k.dataset.tec);
     const li = e.target.closest('.fila-nota'); if (li && !e.target.closest('.np')) tecAbrir(li);
   });
@@ -1575,7 +1610,7 @@
       f.text().then(txt => {
         const r = S.revisarCopia(txt); if (r.error) return toast(r.error);
         if (!confirm('La copia es del ' + r.fecha + ' y tiene ' + plural(r.salones, 'curso', 'cursos') + ' y ' + plural(r.alumnos, 'alumno', 'alumnos') + '.\n\nAl restaurarla se reemplaza TODO lo que hay ahora en este dispositivo. ¿Continuar?')) return;
-        S.importar(txt); toast('Copia restaurada'); ir('/');
+        if (enPrueba()) return toast(PRUEBA_NO); S.importar(txt); toast('Copia restaurada'); ir('/');
       }, () => toast('No se pudo leer el archivo.'));
       return;
     }

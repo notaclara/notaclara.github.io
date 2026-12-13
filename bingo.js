@@ -318,7 +318,7 @@ window.Bingo = function (c) {
   function extrasHtml(salon, cfg) {
     const g = new Map(); cfg.extras.forEach(x => g.set(x.nom, (g.get(x.nom) || []).concat(x.n))); const als = S.alumnos(salon.id);
     return '<section class="panel bg-extras"><div><h2>Cartillas extra</h2><p class="bg-nota">Para darle más solo a algunos, o para tener unas sin nombre. Si es para todo el salón, use «Cartillas para cada alumno», arriba. Cada una sale distinta y con su propio número.</p></div>' +
-      '<form class="bg-extra-f" data-bg-extra novalidate><label class="campo"><span>Para</span><select name="quien"><option value="">Sin nombre</option>' + als.map(a => '<option value="a:' + esc(a.nombre) + '">' + esc(a.nombre) + '</option>').join('') + '<option value="otro">Escribir otro nombre</option></select></label>' +
+      '<form class="bg-extra-f" data-bg-extra novalidate><label class="campo"><span>Para</span><select name="quien"><option value="">Sin nombre</option>' + als.map(a => '<option value="a:' + esc(a.nombre) + '">' + esc(a.nombre) + '</option>').join('') + '<option value="otro"' + (c.enPrueba() ? ' disabled>Escribir otro nombre (con su cuenta)' : '>Escribir otro nombre') + '</option>' + '</select></label>' +
       '<label class="campo bg-otro" hidden><span>Nombre que saldrá en la cartilla</span><input name="otro" type="text" maxlength="40" autocomplete="off"></label>' +
       '<label class="campo"><span>Cuántas</span><select name="num">' + [1, 2, 3, 4, 5, 6, 8, 10].map(n => '<option>' + n + '</option>').join('') + '</select></label><button class="btn btn-sec" type="submit">Agregar</button></form>' +
       (g.size ? '<ul class="bg-extra-l">' + [...g].map(([nom, ns]) => '<li><span><strong>' + esc(nom || 'Sin nombre') + '</strong><small>' + c.plural(ns.length, 'cartilla', 'cartillas') + ': N° ' + ns.join(', ') + '</small></span><button type="button" data-action="bg-extra-quitar" data-v="' + esc(nom) + '" aria-label="Quitar las extra de ' + esc(nom || 'sin nombre') + '">Quitar</button></li>').join('') + '</ul>' : '') + '</section>';
@@ -445,20 +445,22 @@ window.Bingo = function (c) {
   }
   // Mensaje para pedirle la lista a cualquier IA (ChatGPT, Gemini, Claude…) ya en el formato que lee deTexto()
   const IA_TIPOS = [['pista', 'Pista y respuesta'], ['palabra', 'Solo palabras']];
+  const IA_NIVEL = { facil: ['Fácil', 'fácil para ese grado, para repasar lo básico'], medio: ['Intermedia', 'intermedia para ese grado: hay que recordar y pensar un poco'], dificil: ['Difícil', 'difícil para ese grado: exige pensar, sin salirse de lo que se enseña en ese grado'], mixto: ['Variada', 'variada para ese grado: un tercio fáciles, un tercio intermedias y un tercio difíciles, mezcladas'] };
+  const FU = window.FuenteIA;
   function mensajeIA(d) {
     const pista = d.tipo !== 'palabra';
     return ['Eres un profesor con experiencia en colegios del Perú. Prepara la lista para jugar un bingo educativo con mis alumnos.', '',
-      'Tema: ' + (limpio(d.tema) || '[ESCRIBE AQUÍ EL TEMA]'), limpio(d.grado) ? 'Grado: ' + limpio(d.grado) : '', 'Cantidad: ' + d.num + ' líneas', '',
+      limpio(d.tema) ? 'Tema: ' + limpio(d.tema) : (d.fuente || 'ia') === 'ia' ? 'Tema: [ESCRIBE AQUÍ EL TEMA]' : '', d.etapa ? 'Grado: ' + (limpio(d.grado) ? limpio(d.grado) + (/primaria|secundaria|inicial/i.test(d.grado) ? '' : ' de ' + d.etapa) : d.etapa) : limpio(d.grado) ? 'Grado: ' + limpio(d.grado) : '', d.fuente === 'mias' ? 'Cantidad: una línea por cada pregunta que te doy' : 'Cantidad: ' + d.num + ' líneas', d.nivel && d.fuente !== 'mias' ? 'Dificultad: ' + IA_NIVEL[d.nivel][1] + '.' : '', limpio(d.extra) ? 'Indicaciones del profesor: ' + limpio(d.extra) : '', ''].concat(FU.mensaje(d), ['',
       'CÓMO SE JUEGA', pista ? 'Sale una bolita con la pista, la leo en voz alta y cada alumno busca la respuesta en su cartilla.' : 'Sale una bolita con la palabra, la leo en voz alta y cada alumno la busca en su cartilla.', '',
       'FORMATO (obligatorio)', pista ? 'Una por línea, primero la pista, luego el signo = y al final la respuesta:' : 'Una palabra por línea, sin nada más. No uses el signo =.',
       pista ? 'pista = respuesta' : '', '', 'Ejemplo del formato (no copies estos datos):', pista ? 'Capital del Perú = Lima\n7 × 8 = 56' : 'cóndor\nvicuña', '',
-      'REGLAS'].concat([].concat([
+      'REGLAS']).concat([].concat([
         (pista ? 'La respuesta es corta: de 1 a 3 palabras y máximo 20 letras, porque va dentro de un cuadrito.' : 'Cada una es corta: de 1 a 3 palabras y máximo 20 letras, porque va dentro de un cuadrito.'),
         'No repitas ninguna ' + (pista ? 'respuesta' : 'palabra') + '.'
       ], pista ? ['Cada pista tiene una sola respuesta correcta dentro de toda la lista.', 'La pista es clara para ese grado, tiene máximo 80 letras y no dice la respuesta.', 'Usa el signo = una sola vez en cada línea.'] : [], [
         'Revisa que todo sea correcto. Si dudas de un dato, cámbialo por otro.',
         'No pongas números de lista, viñetas, negritas, títulos ni explicaciones.',
-        'Entrega las ' + d.num + ' líneas dentro de un solo bloque de código, para copiarlas fácil.'
+        'Entrega ' + (d.fuente === 'mias' ? 'todas las' : 'las ' + d.num) + ' líneas dentro de un solo bloque de código, para copiarlas fácil.'
       ]).map(x => '- ' + x)).join('\n').replace(/\n{3,}/g, '\n\n');
   }
   // Lo que se pega desde una IA a veces trae ```, viñetas, numeración, negritas o una frase de saludo: se deja solo la lista
@@ -488,7 +490,41 @@ window.Bingo = function (c) {
       (t.clasico ? '<p class="ayuda">El bingo clásico usa los números del 1 al 75, repartidos en cinco columnas. No se puede cambiar; para usar otros números, cree su propio bingo.</p><a class="btn btn-pri" href="#/salon/' + salon.id + '/bingo/nuevo">' + I.plus + ' Crear mi bingo</a>'
         : '<a class="btn btn-pri" href="#/salon/' + salon.id + '/bingo/nuevo/' + t.id + '">Personalizar este bingo</a><ul class="lista bg-pal">' + t.items.map(x => '<li class="fila"><span class="fila-txt"><strong>' + esc(x.r) + '</strong>' + (x.p ? '<small>' + esc(x.p) + '</small>' : '') + '</span></li>').join('') + '</ul>') + '</main>';
   }
+  /* Crear rápido: copiar el mensaje, pegar la respuesta y jugar (misma forma que en el millonario) */
+  const BK = 'notaclara.bingo.borrador', EK = 'notaclara.millon.etapa'; // lo escrito no se pierde al ir a la IA y volver
+  const borrador = () => { try { return JSON.parse(sessionStorage.getItem(BK)) || {}; } catch (e) { return {}; } };
+  function revisionHtml(txt) {
+    if (!limpio(txt)) return ''; const l = deTexto(txt).items, n = l.length;
+    return '<p class="ml-rev-t' + (n < 12 ? ' mal' : '') + '" role="status">' + (n < 12 ? 'Van ' + n + ' y hacen falta al menos 12 distintas.' : I.ok + n + ' bolitas listas') + '</p>' +
+      (n ? '<details class="ml-rev"><summary>Revisar la lista</summary><ol>' + l.map(x => '<li><strong>' + esc(x.p || x.r) + '</strong>' + (x.p ? '<span class="si">' + I.ok + esc(x.r) + '</span>' : '') + '</li>').join('') + '</ol></details>' : '');
+  }
+  function vCrear(salon) {
+    const b = borrador(), d = { tema: b.tema || '', grado: b.grado === undefined ? '1ro' : b.grado, etapa: localStorage.getItem(EK) === 'primaria' ? 'primaria' : 'secundaria', num: [20, 30, 40, 50].includes(b.num) ? b.num : 30, nivel: IA_NIVEL[b.nivel] ? b.nivel : 'mixto', tipo: b.tipo === 'palabra' ? 'palabra' : 'pista', extra: b.extra || '', fuente: FU.valida(b.fuente), mias: b.mias || '', paginas: b.paginas || '' }, txt = b.txt || ''; K = { salon, ia: d };
+    const campo = (k, tit, max, ej) => '<label class="campo"><span>' + tit + '</span><input type="text" data-bg-ia="' + k + '" maxlength="' + max + '" autocomplete="off" placeholder="' + ej + '" value="' + esc(d[k]) + '"></label>';
+    const grupo = (k, tit, l) => '<div class="campo"><span>' + tit + '</span><div class="dura ml-op" role="group" aria-label="' + tit + '">' + l.map(x => op('bg-ia-op', x[0], x[1], d[k] === x[0], ' data-k="' + k + '"')).join('') + '</div></div>';
+    return c.barra('Crear mi bingo', '/salon/' + salon.id + '/bingo') + '<main class="ml-crear"><form data-form="bingo" data-salon="' + salon.id + '" novalidate class="ml-crear bg-rapido">' +
+      '<section class="panel ml-paso"><h2>1. Pídaselo a una IA</h2>' + grupo('fuente', '¿De dónde salen las preguntas?', FU.opciones) + FU.campos(d, 'data-bg-ia', esc) + campo('tema', '¿Sobre qué tema?', 120, 'Ej.: Los planetas') +
+        '<div class="ml-dos">' + campo('grado', 'Grado', 40, 'Ej.: 4to') + grupo('etapa', 'Nivel', [['primaria', 'Primaria'], ['secundaria', 'Secundaria']]) + '</div>' +
+        '<div class="ml-dos" data-solo-cantidad' + (d.fuente === 'mias' ? ' hidden' : '') + '>' + grupo('num', 'Cuántas bolitas', [20, 30, 40, 50].map(n => [n, n])) + grupo('nivel', 'Dificultad', Object.keys(IA_NIVEL).map(k => [k, IA_NIVEL[k][0]])) + '</div>' +
+        grupo('tipo', 'Qué sale en la bolita', IA_TIPOS) + campo('extra', 'Algo más que deba saber (opcional)', 300, 'Ej.: solo hasta la página 40 del libro') +
+        '<button type="button" class="btn btn-pri" data-action="bg-ia-rapido">' + I.copy + ' Copiar mensaje para la IA</button>' +
+        '<p class="ml-ias">Péguelo en <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>, <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a> o <a href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a>, y copie lo que responda.</p>' +
+        '<details class="ml-rev"><summary>Ver el mensaje</summary><textarea class="ml-msj" rows="10" readonly aria-label="Mensaje para la IA">' + esc(mensajeIA(d)) + '</textarea></details></section>' +
+      '<section class="panel ml-paso"><h2>2. Pegue aquí la respuesta</h2><button type="button" class="btn btn-sec" data-action="bg-ia-pegar">Pegar respuesta</button>' +
+        '<label class="campo"><span>Respuesta de la IA</span><textarea name="palabras" class="ml-txt-ia" rows="7" spellcheck="false" placeholder="Capital del Perú = Lima&#10;7 × 8 = 56">' + esc(txt) + '</textarea></label>' +
+        '<div class="ml-revision">' + revisionHtml(txt) + '</div><p class="error" role="alert" hidden></p><div class="ml-crear-b"><button class="btn btn-pri ml-empezar" type="submit"' + (deTexto(txt).items.length < 12 ? ' disabled' : '') + '>Crear y jugar</button></div>' +
+        '<p class="ayuda">Si prefiere escribirlo usted, ponga una por línea: la pista, el signo <b>=</b> y lo que va en la cartilla. Sin pista, solo la palabra.</p></section></form></main>';
+  }
+  function anotar() {
+    const z = app.querySelector('.bg-rapido'); if (!z || !K || !K.ia) return; z.querySelector('.ml-msj').value = mensajeIA(K.ia);
+    sessionStorage.setItem(BK, JSON.stringify(Object.assign({}, K.ia, { txt: z.querySelector('[name=palabras]').value })));
+  }
+  function revisar() {
+    const z = app.querySelector('.bg-rapido'), txt = z.querySelector('[name=palabras]').value, r = z.querySelector('.ml-revision'), ab = r.querySelector('details[open]');
+    r.innerHTML = revisionHtml(txt); if (ab && r.querySelector('details')) r.querySelector('details').open = true; z.querySelector('[type=submit]').disabled = deTexto(txt).items.length < 12; anotar();
+  }
   function vEditor(salon, t, base) {
+    if (!t && !base) return vCrear(salon);
     const x = t || base; const nombre = t ? t.nombre : base ? base.nombre + ' (mi versión)' : '', txt = x ? aTexto(x) : '';
     return c.barra(t ? t.nombre : 'Crear mi bingo', '/salon/' + salon.id + '/bingo' + (base ? '/' + base.id + '/palabras' : '')) + '<main>' + (t ? pestanas(salon, t, 'palabras') : '') +
       '<form data-form="bingo" data-salon="' + salon.id + '"' + (t ? ' data-id="' + t.id + '"' : '') + ' novalidate class="bg-form">' + c.campo('nombre', 'Nombre del bingo', 'text', 'maxlength="50" autocomplete="off" placeholder="Ej.: Los animales del Perú"', nombre) + iaHtml(salon, !x) +
@@ -497,12 +533,12 @@ window.Bingo = function (c) {
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">' + (t ? 'Guardar cambios' : 'Crear bingo') + '</button>' + (t ? '<button type="button" class="btn btn-peligro" data-action="bg-borrar" data-id="' + t.id + '" data-salon="' + salon.id + '">Eliminar este bingo</button>' : '') + '</form></main>';
   }
   function guardarEditor(f, d) {
-    const nombre = limpio(d.nombre); if (!nombre) { c.error(f, 'Escriba el nombre del bingo.'); f.elements.nombre.focus(); return; }
+    const rapido = f.classList.contains('bg-rapido'), nombre = rapido ? limpio(K.ia.tema).slice(0, 50) || 'Mi bingo' : limpio(d.nombre); if (!nombre) { c.error(f, 'Escriba el nombre del bingo.'); f.elements.nombre.focus(); return; }
     const items = deTexto(d.palabras).items; if (items.length < 12) { c.error(f, 'Escriba al menos 12 palabras distintas. Van ' + items.length + '.'); return; }
     const viejo = f.dataset.id && S.bingos.propios[f.dataset.id];
     if (viejo && marcaTema(viejo) !== marcaTema({ items }) && !confirm('Las cartillas que ya imprimió de este bingo dejarán de servir y tendrá que descargarlas otra vez. ¿Guardar los cambios?')) return;
     const id = viejo ? viejo.id : 'mio-' + Date.now().toString(36);
-    S.bingos.propios[id] = { id, nombre, items, creado: viejo ? viejo.creado : Date.now(), sim: !!S.simulando }; S.guardarBingos(); c.toast(viejo ? 'Cambios guardados' : 'Bingo creado'); c.ir('/salon/' + f.dataset.salon + '/bingo/' + id);
+    S.bingos.propios[id] = { id, nombre, items, creado: viejo ? viejo.creado : Date.now(), sim: !!S.simulando }; S.guardarBingos(); if (rapido) sessionStorage.removeItem(BK); c.toast(viejo ? 'Cambios guardados' : 'Bingo creado'); c.ir('/salon/' + f.dataset.salon + '/bingo/' + id);
   }
 
   /* ---------- Rutas, botones y formularios ---------- */
@@ -535,6 +571,15 @@ window.Bingo = function (c) {
     'bg-mezclar'() { if (!confirm('Salen cartillas nuevas. Las que ya imprimió dejarán de servir. ¿Mezclar de nuevo?')) return; cambiarCart({ v: cfgDe(K.salon, K.t).v + 1, lista: null }); c.toast('Cartillas mezcladas'); },
     'bg-pdf'(b) { bajarPdf(b.dataset.v === 'extra'); },
     'bg-extra-quitar'(b) { if (!confirm('¿Quitar estas cartillas extra? Si ya las imprimió, dejarán de servir para comprobar.')) return; const cfg = cfgDe(K.salon, K.t), fuera = new Set(cfg.extras.filter(x => x.nom === b.dataset.v).map(x => x.n)); let l = cfg.lista && cfg.lista.map((x, i) => fuera.has(i + 1) ? '' : x); if (l) while (fuera.has(l.length)) { l = l.slice(0, -1); } cambiarCart({ extras: cfg.extras.filter(x => !fuera.has(x.n)), lista: l }); },
+    'bg-ia-op'(b) { const k = b.dataset.k; K.ia[k] = k === 'num' ? Number(b.dataset.v) : b.dataset.v; if (k === 'fuente') FU.mostrar(app.querySelector('.bg-rapido'), b.dataset.v); if (k === 'etapa') localStorage.setItem(EK, b.dataset.v); marcar(b); anotar(); },
+    'bg-ia-rapido'() {
+      const no = FU.falta(K.ia); if (no) { app.querySelector('[data-bg-ia=' + no[0] + ']').focus(); return c.toast(no[1]); } const m = app.querySelector('.ml-msj'), si = () => c.toast('Mensaje copiado. Péguelo en su IA');
+      (navigator.clipboard ? navigator.clipboard.writeText(m.value) : Promise.reject()).then(si, () => { m.closest('details').open = true; m.focus(); m.select(); if (document.execCommand('copy')) si(); else c.toast('Quedó seleccionado: cópielo desde ahí'); });
+    },
+    'bg-ia-pegar'() {
+      const z = app.querySelector('.bg-rapido [name=palabras]'), no = () => { z.focus(); c.toast('Mantenga presionado el cuadro y elija «Pegar»'); };
+      (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject()).then(x => { if (!limpio(x)) return no(); z.value = limpiarPegado(x) || x; revisar(); z.scrollTop = 0; app.querySelector('.ml-crear-b').scrollIntoView({ block: 'center' }); }, no);
+    },
     'bg-ia-copiar'() {
       const tema = app.querySelector('[data-ia=tema]'), m = app.querySelector('.bg-ia-msj'); if (!limpio(tema.value)) { tema.focus(); return c.toast('Primero escriba el tema'); } pintarIA();
       const nom = app.querySelector('.bg-form [name=nombre]'); if (!nom.value.trim()) nom.value = limpio(tema.value).slice(0, 50);
@@ -548,9 +593,9 @@ window.Bingo = function (c) {
   document.addEventListener('submit', e => { const f = e.target.closest('[data-bg-extra]'); if (f) { e.preventDefault(); agregarExtra(f); } });
   document.addEventListener('change', e => { if (e.target.matches('[data-bg-extra] [name=quien]')) { const o = e.target.form.querySelector('.bg-otro'); o.hidden = e.target.value !== 'otro'; if (!o.hidden) o.querySelector('input').focus(); } });
   document.addEventListener('change', e => { if (e.target.matches('[data-bg-nombres]')) cambiarCart({ nombres: e.target.checked, lista: null }); });
-  document.addEventListener('input', e => { if (e.target.name === 'palabras') app.querySelector('.bg-cuenta-ed').textContent = avisoEditor(e.target.value); });
-  document.addEventListener('input', e => { if (e.target.matches('[data-ia]')) pintarIA(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('input[data-ia]')) e.preventDefault(); });
+  document.addEventListener('input', e => { if (e.target.name !== 'palabras') return; if (e.target.closest('.bg-rapido')) revisar(); else app.querySelector('.bg-cuenta-ed').textContent = avisoEditor(e.target.value); });
+  document.addEventListener('input', e => { if (e.target.matches('[data-ia]')) pintarIA(); else if (e.target.matches('[data-bg-ia]')) { K.ia[e.target.dataset.bgIa] = e.target.value; anotar(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('input[data-ia], input[data-bg-ia]')) e.preventDefault(); });
   document.addEventListener('paste', e => {
     const a = e.target; if (a.name !== 'palabras' || !app.contains(a)) return; const txt = (e.clipboardData || window.clipboardData).getData('text'); if (!/\n/.test(txt)) return;
     const l = limpiarPegado(txt); if (!l) return; e.preventDefault(); const antes = a.value.slice(0, a.selectionStart), t = (antes && !antes.endsWith('\n') ? '\n' : '') + l;

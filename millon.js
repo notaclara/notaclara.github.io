@@ -43,14 +43,15 @@ window.Millon = function (c) {
   /* ---------- Preguntas hechas con una IA: mensaje para copiar y lectura de lo que respondió ---------- */
   const NIVELES = [['sube', 'De fácil a difícil'], ['facil', 'Fácil'], ['medio', 'Intermedia'], ['dificil', 'Difícil']];
   const PIDE = { sube: 'sube poco a poco. Las primeras son muy fáciles, las del medio exigen pensar y las últimas son un verdadero reto para ese grado', facil: 'fácil para ese grado en todas, pensada para repasar', medio: 'intermedia para ese grado en todas: exigen recordar y pensar un poco', dificil: 'difícil para ese grado en todas: exigen razonar, pero sin salirse de lo que se enseña en ese grado' };
+  const FU = window.FuenteIA;
   function mensajeIA(d) {
     return ['Eres un profesor con experiencia en colegios del Perú. Prepara preguntas para jugar un concurso de alternativas con mis alumnos.', '',
-      'Tema: ' + (limpio(d.tema) || '[ESCRIBE AQUÍ EL TEMA]'), 'Grado: ' + (limpio(d.grado) ? limpio(d.grado) + (/primaria|secundaria|inicial/i.test(d.grado) ? '' : ' de ' + d.etapa) : d.etapa), 'Cantidad: ' + d.num + ' preguntas', 'Dificultad: ' + PIDE[d.nivel] + '.', limpio(d.extra) ? 'Indicaciones del profesor: ' + limpio(d.extra) : '', '',
+      limpio(d.tema) ? 'Tema: ' + limpio(d.tema) : (d.fuente || 'ia') === 'ia' ? 'Tema: [ESCRIBE AQUÍ EL TEMA]' : '', 'Grado: ' + (limpio(d.grado) ? limpio(d.grado) + (/primaria|secundaria|inicial/i.test(d.grado) ? '' : ' de ' + d.etapa) : d.etapa), d.fuente === 'mias' ? 'Cantidad: todas las preguntas que te doy' : 'Cantidad: ' + d.num + ' preguntas', 'Dificultad: ' + (d.fuente === 'mias' ? 'la de mis preguntas' : PIDE[d.nivel]) + '.', limpio(d.extra) ? 'Indicaciones del profesor: ' + limpio(d.extra) : '', ''].concat(FU.mensaje(d), ['',
       'FORMATO (obligatorio)', 'Una pregunta por línea, con sus cuatro alternativas separadas por el signo |', 'La correcta va SIEMPRE primero; la aplicación las mezcla después:', 'pregunta | correcta | incorrecta | incorrecta | incorrecta', '',
       'Ejemplo del formato (no copies estos datos):', '¿Cuál es la capital del Perú? | Lima | Cusco | Arequipa | Trujillo', '¿Cuánto es 7 × 8? | 56 | 54 | 63 | 48', '', 'REGLAS',
       '- Ordena las preguntas de la más fácil a la más difícil.', '- Solo una alternativa es correcta, sin lugar a dudas.', '- Las incorrectas son creíbles: errores comunes de los alumnos o datos parecidos, y de largo similar a la correcta.', '- La pregunta tiene máximo 120 letras y cada alternativa máximo 40.', '- No repitas preguntas ni uses «todas las anteriores» o «ninguna de las anteriores».',
-      '- Escribe las fórmulas con texto simple (3/4, 5², √9), sin LaTeX.', '- Usa el signo | solo para separar.', '- Revisa que todo sea correcto. Si dudas de un dato, cambia la pregunta.', '- No pongas números de lista, letras A) B) C) D), negritas, títulos ni explicaciones.', '- Entrega las ' + d.num + ' líneas dentro de un solo bloque de código, para copiarlas fácil.'
-    ].join('\n').replace(/\n{3,}/g, '\n\n');
+      '- Escribe las fórmulas con texto simple (3/4, 5², √9), sin LaTeX.', '- Usa el signo | solo para separar.', '- Revisa que todo sea correcto. Si dudas de un dato, cambia la pregunta.', '- No pongas números de lista, letras A) B) C) D), negritas, títulos ni explicaciones.', '- Entrega ' + (d.fuente === 'mias' ? 'todas las' : 'las ' + d.num) + ' líneas dentro de un solo bloque de código, para copiarlas fácil.'
+    ]).join('\n').replace(/\n{3,}/g, '\n\n');
   }
   // Lee lo pegado. Lo normal es «pregunta | correcta | incorrecta…», pero también entiende tablas, Excel y la lista clásica con A) B) C) D) y «Respuesta: B».
   function leerPegado(txt) {
@@ -153,14 +154,14 @@ window.Millon = function (c) {
   }
   const botonCrear = (txt, t) => { const n = leerPegado(txt).items.length; return '<button type="button" class="btn btn-pri ml-empezar" data-action="ml-guardar"' + (n < MINIMO ? ' disabled' : '') + '>' + (t ? 'Guardar cambios' : 'Crear y jugar') + '</button>'; };
   function vCrear(salon, t) {
-    const b = borrador(), grado = b.grado === undefined ? '1ro' : b.grado, txt = t ? aTexto(t) : b.txt || ''; K = { salon, t, d: { tema: b.tema || '', grado, nivel: PIDE[b.nivel] ? b.nivel : 'sube', num: [10, 15, 20, 30].includes(b.num) ? b.num : 20, extra: b.extra || '', etapa: localStorage.getItem(EK) === 'primaria' ? 'primaria' : 'secundaria' } }; const d = K.d;
+    const b = borrador(), grado = b.grado === undefined ? '1ro' : b.grado, txt = t ? aTexto(t) : b.txt || ''; K = { salon, t, d: { tema: b.tema || '', grado, nivel: PIDE[b.nivel] ? b.nivel : 'sube', num: [10, 15, 20, 30].includes(b.num) ? b.num : 20, extra: b.extra || '', fuente: FU.valida(b.fuente), mias: b.mias || '', paginas: b.paginas || '', etapa: localStorage.getItem(EK) === 'primaria' ? 'primaria' : 'secundaria' } }; const d = K.d;
     const campo = (k, tit, max, ej, extra) => '<label class="campo' + (extra || '') + '"><span>' + tit + '</span><input type="text" data-ml-ia="' + k + '" maxlength="' + max + '" autocomplete="off" placeholder="' + ej + '" value="' + esc(d[k]) + '"></label>';
     const pegar = '<label class="campo"><span>' + (t ? 'Preguntas, una por línea' : 'Respuesta de la IA') + '</span><textarea class="ml-txt-ia" rows="' + (t ? 14 : 7) + '" spellcheck="false" placeholder="¿Cuál es la capital del Perú? | Lima | Cusco | Arequipa | Trujillo">' + esc(txt) + '</textarea></label>';
     const nota = '<p class="ayuda">' + (t ? 'En cada línea va' : 'Si prefiere escribirlas usted, ponga en cada línea') + ' la pregunta, la respuesta correcta y tres incorrectas, separadas por el signo <b>|</b>. Van de la más fácil a la más difícil.</p>';
     if (t) return c.barra('Mis preguntas', '/salon/' + salon.id + '/millon/' + t.id) + '<main class="ml-crear"><section class="panel ml-paso"><label class="campo"><span>Nombre</span><input type="text" class="ml-nombre" maxlength="60" autocomplete="off" value="' + esc(t.nombre) + '"></label>' + pegar + nota + '<div class="ml-revision">' + revisionHtml(txt) + '</div><div class="ml-crear-b">' + botonCrear(txt, t) + '</div></section><button type="button" class="btn btn-peligro" data-action="ml-borrar">Eliminar estas preguntas</button></main>';
     return c.barra('Crear mis preguntas', '/salon/' + salon.id + '/millon') + '<main class="ml-crear">' +
-      '<section class="panel ml-paso"><h2>1. Pídaselas a una IA</h2>' + campo('tema', '¿Sobre qué tema?', 120, 'Ej.: Los incas') +
-        '<div class="ml-dos">' + campo('grado', 'Grado', 40, 'Ej.: 4to') + '<div class="campo"><span>Nivel</span><div class="dura ml-op" role="group" aria-label="Nivel">' + ['primaria', 'secundaria'].map(x => op('ml-ia-etapa', x, x[0].toUpperCase() + x.slice(1), d.etapa === x)).join('') + '</div></div></div><div class="ml-dos"><div class="campo"><span>Cuántas preguntas</span><div class="dura ml-op" role="group" aria-label="Cuántas preguntas">' + [10, 15, 20, 30].map(n => op('ml-ia-num', n, n, d.num === n)).join('') + '</div></div>' +
+      '<section class="panel ml-paso"><h2>1. Pídaselas a una IA</h2><div class="campo"><span>¿De dónde salen las preguntas?</span><div class="dura ml-op" role="group" aria-label="De dónde salen las preguntas">' + FU.opciones.map(x => op('ml-ia-fuente', x[0], x[1], d.fuente === x[0])).join('') + '</div></div>' + FU.campos(d, 'data-ml-ia', esc) + campo('tema', '¿Sobre qué tema?', 120, 'Ej.: Los incas') +
+        '<div class="ml-dos">' + campo('grado', 'Grado', 40, 'Ej.: 4to') + '<div class="campo"><span>Nivel</span><div class="dura ml-op" role="group" aria-label="Nivel">' + ['primaria', 'secundaria'].map(x => op('ml-ia-etapa', x, x[0].toUpperCase() + x.slice(1), d.etapa === x)).join('') + '</div></div></div><div class="ml-dos" data-solo-cantidad' + (d.fuente === 'mias' ? ' hidden' : '') + '><div class="campo"><span>Cuántas preguntas</span><div class="dura ml-op" role="group" aria-label="Cuántas preguntas">' + [10, 15, 20, 30].map(n => op('ml-ia-num', n, n, d.num === n)).join('') + '</div></div>' +
         '<div class="campo"><span>Dificultad</span><div class="dura ml-op" role="group" aria-label="Dificultad">' + NIVELES.map(x => op('ml-ia-nivel', x[0], x[1], d.nivel === x[0])).join('') + '</div></div></div>' +
         campo('extra', 'Algo más que deba saber (opcional)', 300, 'Ej.: solo hasta la página 40 del libro') +
         '<button type="button" class="btn btn-pri" data-action="ml-ia-copiar">' + I.copy + ' Copiar mensaje para la IA</button>' +
@@ -352,9 +353,10 @@ window.Millon = function (c) {
     'ml-curso'(b) { filtro = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); app.querySelector('.bg-listos').innerHTML = listaHtml(K.salon); },
     'ml-ia-num'(b) { K.d.num = Number(b.dataset.v); elegido(b); },
     'ml-ia-etapa'(b) { K.d.etapa = b.dataset.v; localStorage.setItem(EK, b.dataset.v); elegido(b); },
+    'ml-ia-fuente'(b) { K.d.fuente = b.dataset.v; FU.mostrar(app.querySelector('.ml-crear'), b.dataset.v); elegido(b); },
     'ml-ia-nivel'(b) { K.d.nivel = b.dataset.v; elegido(b); },
     'ml-ia-copiar'() {
-      const t = app.querySelector('[data-ml-ia=tema]'); if (!limpio(t.value)) { t.focus(); return c.toast('Primero escriba el tema'); }
+      const no = FU.falta(K.d); if (no) { app.querySelector('[data-ml-ia=' + no[0] + ']').focus(); return c.toast(no[1]); }
       const m = app.querySelector('.ml-msj'), si = () => c.toast('Mensaje copiado. Péguelo en su IA');
       (navigator.clipboard ? navigator.clipboard.writeText(m.value) : Promise.reject()).then(si, () => { m.closest('details').open = true; m.focus(); m.select(); if (document.execCommand('copy')) si(); else c.toast('Quedó seleccionado: cópielo desde ahí'); });
     },
@@ -397,7 +399,7 @@ window.Millon = function (c) {
     },
     'ml-revancha'() { const p = J.p; p.jug.forEach(g => { g.nivel = 0; g.usadas = []; }); p.turno = 0; p.ronda = 0; otraPregunta(); }
   };
-  document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.ml-txt-ia')) return revisar(); if (t.matches && t.matches('[data-ml-ia]')) { K.d[t.dataset.mlIa] = t.value; return anotar(); } if (t.matches && t.matches('[data-ml-nom]')) { K.cfg.nombres[t.dataset.mlNom] = limpio(t.value).slice(0, 24) || 'Grupo ' + (Number(t.dataset.mlNom) + 1); guardar(K.salon, { cfg: K.cfg }); } });
+  document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.ml-txt-ia') && !t.closest('.bg-rapido')) return revisar(); if (t.matches && t.matches('[data-ml-ia]')) { K.d[t.dataset.mlIa] = t.value; return anotar(); } if (t.matches && t.matches('[data-ml-nom]')) { K.cfg.nombres[t.dataset.mlNom] = limpio(t.value).slice(0, 24) || 'Grupo ' + (Number(t.dataset.mlNom) + 1); guardar(K.salon, { cfg: K.cfg }); } });
   // Con teclado (computadora conectada al proyector): A, B, C, D o 1 al 4
   document.addEventListener('keydown', e => {
     if (!J || e.ctrlKey || e.metaKey || e.altKey || !app.querySelector('.ml-ops') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
