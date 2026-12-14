@@ -16,8 +16,6 @@
       (ver !== actual ? (soloVer ? '<p class="ayuda">Está viendo un periodo anterior. El actual es el ' + perNombre(salon, actual) + '.</p>'
         : '<button type="button" class="btn btn-link per-fijar" data-action="fijar-periodo" data-salon="' + salon.id + '" data-v="' + ver + '">Empezar el ' + perNombre(salon, ver) + ' (hacerlo el actual)</button>') : '') + '</div>';
   }
-  const temaActual = () => localStorage.getItem('notaclara.tema') || 'oceano';
-  document.documentElement.dataset.tema = temaActual();
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -198,10 +196,6 @@
           '<p class="ayuda centro">¿Es profesor y aún no tiene cuenta? Solicítela a CREAPROFE.</p>' +
           '<button class="btn btn-link" data-action="demo-profesor">Ver una prueba con aulas de ejemplo (10 minutos)</button>') +
       '</main>';
-  }
-  function temas() {
-    return '<section class="bloque"><h2>Color de la aplicación</h2><div class="temas">' + [['oceano', 'Azul'], ['selva', 'Verde'], ['atardecer', 'Coral']].map(t =>
-      '<button type="button" class="tema tema-' + t[0] + '" data-action="tema" data-v="' + t[0] + '" aria-pressed="' + (temaActual() === t[0]) + '"><span></span>' + t[1] + '</button>').join('') + '</div></section>';
   }
   function formClave(extra) {
     return '<form data-form="clave" ' + (extra || '') + ' novalidate><h2>Cambiar contraseña</h2>' +
@@ -956,9 +950,9 @@
     const pt = (p, i) => i === 3 ? (p[3] > 0 ? '0 a ' + p[3] : '0') + ' pts' : p[i] + (p[i] === 1 ? ' pt' : ' pts');
     const wC = 132, wN = (W - 2 * M - wC) / 4; const xs = [M, M + wC, M + wC + wN, M + wC + 2 * wN, M + wC + 3 * wN];
     const COLS = ['#166534', '#1d4ed8', '#92400e', '#991b1b'];
-    const cabTabla = (y) => { caja(M, y, wC, 22, '#1e3a8a', '#64748b'); txt(M + 7, y + 14.5, 'Criterio', 9.5, true, '#ffffff'); NIVELES.forEach((n, i) => { caja(xs[i + 1], y, wN, 22, COLS[i], '#64748b'); txt(xs[i + 1] + 7, y + 14.5, n[1] + ' (' + n[0] + ')', 9.5, true, '#ffffff'); }); return y + 22; };
+    const cabTabla = (y) => { caja(M, y, wC, 22, '#084a2f', '#64748b'); txt(M + 7, y + 14.5, 'Criterio', 9.5, true, '#ffffff'); NIVELES.forEach((n, i) => { caja(xs[i + 1], y, wN, 22, COLS[i], '#64748b'); txt(xs[i + 1] + 7, y + 14.5, n[1] + ' (' + n[0] + ')', 9.5, true, '#ffffff'); }); return y + 22; };
     // Encabezado
-    caja(M, M, W - 2 * M, 56, '#1e3a8a'); logo(M + 11, M + 11, 34); txt(M + 52, M + 27, 'CREAPROFE', 12.5, true, '#ffffff'); txt(M + 52, M + 41, 'Notas', 11, false, '#ffffff');
+    caja(M, M, W - 2 * M, 56, '#084a2f'); logo(M + 11, M + 11, 34); txt(M + 52, M + 27, 'CREAPROFE', 12.5, true, '#ffffff'); txt(M + 52, M + 41, 'Notas', 11, false, '#ffffff');
     txt(M + 150, M + 26, 'Rúbrica de evaluación', 18, true, '#ffffff'); txt(M + 150, M + 43, nomTipo + (tema ? '  ·  ' + tema : ''), 11, false, '#ffffff');
     const datos = [['PROFESOR(A)', S.profesor().nombre], ['SALÓN', salon ? salon.nombre : ''], ['FECHA', fecha ? fechaLarga(fecha) : ''], ['ALUMNO(A)', null]]; const wD = (W - 2 * M) / 4; let y = M + 56 + 16;
     datos.forEach((d, i) => { const x = M + i * wD; txt(x, y, d[0], 7, false, '#475569'); if (d[1] === null) linea(x, y + 16, x + wD - 10); else txt(x, y + 14, partir(d[1], 10.5, true, wD - 12)[0] || '', 10.5, true); });
@@ -968,7 +962,7 @@
       const alto = Math.max(nom.length * 11.5 + 12, Math.max.apply(null, celdas.map(l => l.length)) * 10.6 + 12) + 14;
       if (y + alto > H - M - 64) { paginas.push(c); c = ''; y = cabTabla(M); }
       caja(M, y, wC, alto, '#f1f5f9', '#94a3b8'); nom.forEach((l, i) => txt(M + 7, y + 15 + i * 11.5, l, 9.5, true)); txt(M + 7, y + 15 + nom.length * 11.5, 'hasta ' + pts[k][0] + ' pts', 7.5, false, '#475569');
-      celdas.forEach((ls, i) => { caja(xs[i + 1], y, wN, alto, '#ffffff', '#94a3b8'); txt(xs[i + 1] + 7, y + 14, pt(pts[k], i), 8, true, '#1e3a8a'); ls.forEach((l, j) => txt(xs[i + 1] + 7, y + 26 + j * 10.6, l, 8.5, false)); });
+      celdas.forEach((ls, i) => { caja(xs[i + 1], y, wN, alto, '#ffffff', '#94a3b8'); txt(xs[i + 1] + 7, y + 14, pt(pts[k], i), 8, true, '#084a2f'); ls.forEach((l, j) => txt(xs[i + 1] + 7, y + 26 + j * 10.6, l, 8.5, false)); });
       y += alto;
     });
     caja(M, y, W - 2 * M, 20, '#0f172a'); txt(M + 7, y + 13.5, 'Nota máxima: 20 puntos (suma de todos los criterios)', 9, true, '#ffffff'); y += 20;
@@ -1017,7 +1011,7 @@
       '<fieldset class="escala"><legend>Promedio en letras</legend><p class="ayuda">Nota mínima para cada letra. Lo demás es C.</p>' +
       ['AD', 'A', 'B'].map(l => '<label><span class="chip chip-' + l + '"><b>' + l + '</b></span> desde <input name="' + l + '" type="number" min="1" max="20" value="' + e[l] + '"></label>').join('') + '</fieldset>' +
       '<p class="error" role="alert" hidden></p><button class="btn btn-pri" type="submit">Guardar cambios</button></form>' +
-      vRubricas() + temas() + formClave() +
+      vRubricas() + formClave() +
       '<section class="bloque"><h2>Copia de seguridad</h2><p class="ayuda">Guarde un archivo con todos sus cursos, alumnos, notas y asistencia. Si cambia de celular o se borran los datos, lo restaura desde ese archivo.</p>' +
         '<div class="fila-btns"><button type="button" class="btn btn-pri" data-action="copia-guardar">' + I.down + ' Guardar copia</button>' +
         '<label class="btn btn-sec subir">' + I.up + ' Restaurar una copia<input type="file" class="oculto" accept=".json,application/json" data-change="copia-restaurar"></label></div></section>' +
@@ -1052,7 +1046,7 @@
   }
   function vCuenta(a) {
     return barra('Mi cuenta', '/hijo/' + a.id) + '<main><section class="bloque"><h2>' + esc(a.nombre) + '</h2><dl class="acceso"><div><dt>Usuario</dt><dd>' + esc(accesoDe(a).usuario) + '</dd></div></dl></section>' +
-      temas() + formClave('data-alumno="' + a.id + '"') +
+      formClave('data-alumno="' + a.id + '"') +
       '<a class="btn btn-sec" href="#/hijo-agregar">' + I.plus + ' Tengo otro hijo en CREAPROFE: Notas</a>' +
       '<button class="btn btn-sec" data-action="salir">' + I.out + ' Cerrar sesión</button></main>';
   }
@@ -1508,7 +1502,6 @@
     },
     'ojo'(b) { const i = b.parentNode.querySelector('input'); const ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña'); i.focus(); },
     'salir-barra'() { if (salirSeguro('¿Cerrar sesión?')) { S.salir(); ir('/'); } },
-    'tema'(b) { localStorage.setItem('notaclara.tema', b.dataset.v); document.documentElement.dataset.tema = b.dataset.v; render(); },
     'cerrar-noti'(b) { b.closest('.noti').classList.add('fuera'); },
     'copiar-prof'(b) { (navigator.clipboard ? navigator.clipboard.writeText(mensajeProfesor(S.profesor(b.dataset.id))) : Promise.reject()).then(() => toast('Mensaje copiado'), () => toast('No se pudo copiar. Use el botón de WhatsApp.')); },
     'clave-prof'(b) {
