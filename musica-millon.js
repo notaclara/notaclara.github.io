@@ -1,4 +1,4 @@
-/* NotaClara · música y efectos de «¿Quieres ser millonario?».
+/* CREAPROFE: Notas · música y efectos de «¿Quieres ser millonario?».
    Composición propia: no es la música del programa de TV, que tiene derechos de autor.
    No hay archivos de audio: cada pieza se arma una sola vez en el aparato (OfflineAudioContext) y después solo se reproduce, así no pesa al jugar. */
 window.MusicaMillon = function (Sonido) {

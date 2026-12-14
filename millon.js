@@ -1,4 +1,4 @@
-/* NotaClara · ¿Quieres ser millonario?: concurso de preguntas con cuatro alternativas, para un alumno o por grupos.
+/* CREAPROFE: Notas · ¿Quieres ser millonario?: concurso de preguntas con cuatro alternativas, para un alumno o por grupos.
    Usa los mismos temas del bingo (bingo-temas.js) y las listas propias del profesor que tengan pista y respuesta.
    Las preguntas propias del juego están en millon-preguntas.js; las del profesor se guardan en S.bingos.millon.
    app.js lo crea pasándole sus piezas comunes: window.Millon(c). */

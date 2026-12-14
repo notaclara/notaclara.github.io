@@ -1,4 +1,4 @@
-/* NotaClara · bombo del bingo en 3D (modelo hecho en Blender: ../blender/bombo.py).
+/* CREAPROFE: Notas · bombo del bingo en 3D (modelo hecho en Blender: ../blender/bombo.py).
    Un solo canvas cubre todo el escenario: la jaula gira, las bolitas chocan adentro, una cae por el canal,
    rueda y vuela hacia el frente hasta quedar grande. Solo se dibuja mientras algo se mueve. */
 import * as T from './vendor/three/three.module.min.js';

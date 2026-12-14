@@ -1,6 +1,6 @@
 {
-  "name": "NotaClara",
-  "short_name": "NotaClara",
+  "name": "CREAPROFE: Notas",
+  "short_name": "CREAPROFE: Notas",
   "description": "Notas y asistencia al día para profesores y familias.",
   "lang": "es-PE",
   "start_url": "./",
@@ -8,6 +8,7 @@
   "background_color": "#F2F5FA",
   "theme_color": "#1D4ED8",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

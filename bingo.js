@@ -1,4 +1,4 @@
-/* NotaClara · Bingo: temas listos (bingo-temas.js) o hechos por el profesor, bombo con bolitas, voz,
+/* CREAPROFE: Notas · Bingo: temas listos (bingo-temas.js) o hechos por el profesor, bombo con bolitas, voz,
    resumen de lo que salió, cartillas en PDF y comprobación de la cartilla ganadora.
    app.js lo crea pasándole sus piezas comunes: window.Bingo(c). */
 window.Bingo = function (c) {

@@ -1,4 +1,4 @@
-/* NotaClara · conexión con la nube (Firebase, por su API web; sin librerías)
+/* CREAPROFE: Notas · conexión con la nube (Firebase, por su API web; sin librerías)
    Cuentas: Firebase Authentication con correo y contraseña.
    Datos:   Cloud Firestore. Cada documento guarda su contenido como texto JSON en el campo "json".
    Las reglas de quién puede leer y escribir están en ../firestore.rules */
@@ -75,7 +75,7 @@
       if (/USER_DISABLED/.test(c)) return 'Esta cuenta está desactivada.';
       if (/EMAIL_EXISTS/.test(c)) return 'Ya existe una cuenta con ese correo.';
       if (/WEAK_PASSWORD/.test(c)) return 'La contraseña debe tener al menos 6 caracteres.';
-      if (e && e.estado === 403) return 'No tiene permiso para hacer eso. Si su cuenta fue suspendida, comuníquese con NotaClara.';
+      if (e && e.estado === 403) return 'No tiene permiso para hacer eso. Si su cuenta fue suspendida, comuníquese con CREAPROFE.';
       return 'No se pudo completar. Inténtelo otra vez.';
     }
   };

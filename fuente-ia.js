@@ -1,4 +1,4 @@
-/* NotaClara · de dónde salen las preguntas al crear un bingo o un «¿Quieres ser millonario?» con una IA.
+/* CREAPROFE: Notas · de dónde salen las preguntas al crear un bingo o un «¿Quieres ser millonario?» con una IA.
    Lo comparten bingo.js y millon.js: las opciones, los campos de cada una y lo que cambia en el mensaje. */
 window.FuenteIA = {
   opciones: [['ia', 'Que las haga la IA'], ['mias', 'Yo doy mis preguntas'], ['libro', 'De mi libro o archivo']],

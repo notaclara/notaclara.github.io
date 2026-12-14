@@ -1,4 +1,4 @@
-/* NotaClara · temas listos para el bingo.
+/* CREAPROFE: Notas · temas listos para el bingo.
    Cada línea es "respuesta = pista": la respuesta va en la cartilla y la pista es lo que sale en la bolita.
    Regla: dentro de un tema ninguna respuesta se repite y cada pista tiene una sola respuesta posible. */
 (function () {

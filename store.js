@@ -1,4 +1,4 @@
-/* NotaClara · capa de datos
+/* CREAPROFE: Notas · capa de datos
    Todo se guarda primero en este dispositivo (localStorage), para que la app responda al
    instante y funcione sin señal. Las cuentas reales viven en la nube (ver nube.js): al
    guardar, lo del profesor se sube solo. Las cuentas de ejemplo y la simulación son locales. */
@@ -330,7 +330,7 @@
       const r = await N.entrar(await correoVigente(email), clave);
       const p = await N.leer(r.t, 'profesores/' + r.uid);
       if (!p) return { error: 'Esa cuenta no es de profesor. Si es papá o mamá, entre por «Soy papá o mamá».' };
-      if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con NotaClara.' };
+      if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con CREAPROFE.' };
       if (vencido(p)) return { error: MSJ_VENCIDO(p) };
       db = vacio(); db.profesores = [{ id: r.uid, nombre: p.nombre, email: p.email, activo: true, vence: p.vence || 0 }];
       db.sesion = { rol: 'profesor', id: r.uid, nube: { rt: r.rt } }; enviado = {};
@@ -407,7 +407,7 @@
   const vencido = (p) => !!(p && p.vence && p.vence <= Date.now());
   const diaCorto = (ms) => { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
   const sumarMeses = (desde, meses) => { const d = new Date(desde); d.setMonth(d.getMonth() + meses); d.setHours(23, 59, 59, 0); return d.getTime(); };
-  const MSJ_VENCIDO = (p) => 'Su acceso a NotaClara venció el ' + diaCorto(p.vence) + '. Comuníquese con NotaClara para renovarlo.';
+  const MSJ_VENCIDO = (p) => 'Su acceso a CREAPROFE: Notas venció el ' + diaCorto(p.vence) + '. Comuníquese con CREAPROFE para renovarlo.';
   const claveLarga = () => crearClave() + crearClave().slice(0, 2);
   const fichaSesion = () => N.ficha(db.sesion.nube.rt);
   // El profesor olvidó la contraseña que él mismo puso. Firebase no deja cambiarla sin la anterior, así que se crea
@@ -437,9 +437,9 @@
     // ---- copia de seguridad (todo lo guardado en este dispositivo)
     exportar() { return JSON.stringify({ app: 'NotaClara', version: KEY, fecha: S.hoyReal(), datos: Object.assign({}, db, { sesion: null, pend: false }) }); },
     revisarCopia(texto) {
-      let c; try { c = JSON.parse(texto); } catch (e) { return { error: 'Ese archivo no es una copia de NotaClara.' }; }
+      let c; try { c = JSON.parse(texto); } catch (e) { return { error: 'Ese archivo no es una copia de CREAPROFE: Notas.' }; }
       const d = c && c.app === 'NotaClara' && c.datos;
-      if (!d || !Array.isArray(d.profesores) || !Array.isArray(d.salones) || !Array.isArray(d.alumnos) || !Array.isArray(d.actividades) || typeof d.notas !== 'object') return { error: 'Ese archivo no es una copia de NotaClara.' };
+      if (!d || !Array.isArray(d.profesores) || !Array.isArray(d.salones) || !Array.isArray(d.alumnos) || !Array.isArray(d.actividades) || typeof d.notas !== 'object') return { error: 'Ese archivo no es una copia de CREAPROFE: Notas.' };
       return { fecha: String(c.fecha || '').split('-').reverse().join('/'), salones: d.salones.length, alumnos: d.alumnos.length };
     },
     importar(texto) {
@@ -572,7 +572,7 @@
       email = email.trim().toLowerCase(); if (email.indexOf('@') < 0) email += DOMP;
       const p = db.profesores.find(x => !deEjemplo(x) && x.email === email.trim().toLowerCase() && x.clave === clave);
       if (!p) return entrarProfesorNube(email.trim().toLowerCase(), clave);
-      if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con NotaClara.' };
+      if (p.activo === false) return { error: 'Su cuenta está suspendida. Comuníquese con CREAPROFE.' };
       db.sesion = { rol: 'profesor', id: p.id }; guardar(); return { ok: true };
     },
     entrarFamilia(usuario, clave) {

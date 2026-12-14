@@ -1,4 +1,4 @@
-/* NotaClara · preguntas propias de «¿Quieres ser millonario?», para 1.° de secundaria. No se comparten con el bingo.
+/* CREAPROFE: Notas · preguntas propias de «¿Quieres ser millonario?», para 1.° de secundaria. No se comparten con el bingo.
    Cada línea: pregunta | respuesta correcta | incorrecta | incorrecta | incorrecta
    El ORDEN importa: en cada tema van de la más fácil a la más difícil. La app mezcla las alternativas al mostrarlas. */
 (function () {
